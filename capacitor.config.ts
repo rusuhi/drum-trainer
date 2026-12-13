@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.drums.csd15trainer',
-  appName: 'CSD15 Drum Trainer',
+  appName: 'Drum Trainer',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

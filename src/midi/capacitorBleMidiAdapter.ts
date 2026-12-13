@@ -119,7 +119,7 @@ export function createCapacitorBleMidiAdapter(): MidiAdapter {
 
         setStatus({
           state: 'connected',
-          deviceName: device.name || 'Carlsbro BLE-MIDI',
+          deviceName: device.name || 'BLE-MIDI Cihazı',
           error: null,
         });
       } catch (err) {

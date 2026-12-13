@@ -91,7 +91,7 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
       open={open}
       onClose={onClose}
       title="MIDI Bağlantı ve Kalibrasyon"
-      subtitle="Carlsbro CSD15 BLE-MIDI, USB Web MIDI, MIDI Learn ve Hi-Hat CC #4 ayarları"
+      subtitle="BLE-MIDI, USB Web MIDI, MIDI Learn ve Hi-Hat CC #4 ayarları"
       testId="midi-setup-modal"
       maxWidthClass="max-w-4xl"
     >
@@ -145,7 +145,7 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                 }`}
               >
                 {bleStatus.state === 'connected'
-                  ? `Bağlı: ${bleStatus.deviceName ?? 'CSD15'}`
+                  ? `Bağlı: ${bleStatus.deviceName ?? 'BLE-MIDI'}`
                   : bleStatus.state === 'connecting'
                     ? 'Bağlanıyor...'
                     : !bleStatus.supported

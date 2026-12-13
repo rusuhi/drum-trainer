@@ -79,7 +79,7 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
         viewBox={KIT_SVG_VIEWBOX}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full max-h-full select-none touch-none"
-        aria-label="Carlsbro CSD15 Sanal Bateri Kiti"
+        aria-label="Sanal Bateri Kiti"
       >
         <defs>
           <filter id="kit-pad-glow" x="-40%" y="-40%" width="180%" height="180%">

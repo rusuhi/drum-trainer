@@ -83,7 +83,7 @@ describe('CSD15 Drum Trainer UI', () => {
   it('renders TopHud, WaterfallCanvas by default, and all 9 CSD15 drum pads', () => {
     render(<App />);
 
-    expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/Carlsbro CSD15/i);
+    expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/BLE \/ USB \/ Sanal Kit/i);
     expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(
       BUILT_IN_LESSONS[0].title,
     );

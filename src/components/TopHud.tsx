@@ -48,20 +48,20 @@ function getConnectionSummary(
 ): { label: string; dotClass: string; mode: 'ble' | 'usb' | 'virtual' } {
   if (bleStatus.state === 'connected') {
     return {
-      label: bleStatus.deviceName ? `${bleStatus.deviceName} • BLE` : 'Carlsbro CSD15 • BLE',
+      label: bleStatus.deviceName ? `${bleStatus.deviceName} • BLE` : 'BLE-MIDI • Bağlı',
       dotClass: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
       mode: 'ble',
     };
   }
   if (usbStatus.state === 'connected') {
     return {
-      label: usbStatus.deviceName ? `${usbStatus.deviceName} • USB` : 'Carlsbro CSD15 • USB',
+      label: usbStatus.deviceName ? `${usbStatus.deviceName} • USB` : 'USB MIDI • Bağlı',
       dotClass: 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]',
       mode: 'usb',
     };
   }
   return {
-    label: 'Carlsbro CSD15 • BLE / USB / Sanal Kit',
+    label: 'BLE / USB / Sanal Kit',
     dotClass: 'bg-slate-400',
     mode: 'virtual',
   };

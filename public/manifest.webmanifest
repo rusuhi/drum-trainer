@@ -1,7 +1,7 @@
 {
-  "name": "CSD15 Drum Trainer — Carlsbro Bateri Eğitimi",
-  "short_name": "CSD15 Trainer",
-  "description": "Carlsbro CSD15 elektronik bateri için BLE-MIDI, USB MIDI ve dokunmatik bateri eğitim uygulaması.",
+  "name": "Drum Trainer — Bateri Eğitimi",
+  "short_name": "Drum Trainer",
+  "description": "BLE-MIDI, USB MIDI ve dokunmatik elektronik bateri eğitim uygulaması.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

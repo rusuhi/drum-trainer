@@ -153,7 +153,7 @@ describe('capacitorBleMidiAdapter', () => {
 
     await adapter.connect();
 
-    expect(adapter.getStatus().deviceName).toBe('Carlsbro BLE-MIDI');
+    expect(adapter.getStatus().deviceName).toBe('BLE-MIDI Cihazı');
     expect(startNotificationsMock).toHaveBeenCalledWith(
       'dev-2',
       BLE_MIDI_SERVICE_UUID,

@@ -82,7 +82,7 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
       open={open}
       onClose={onClose}
       title="Ders Kütüphanesi"
-      subtitle="Aşamalı Carlsbro CSD15 dersleri ve kendi .mid davul ritimleriniz"
+      subtitle="Aşamalı bateri dersleri ve kendi .mid davul ritimleriniz"
       testId="lesson-library-modal"
       maxWidthClass="max-w-4xl"
     >

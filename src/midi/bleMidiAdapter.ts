@@ -105,7 +105,7 @@ export function createBleMidiAdapter(): MidiAdapter {
 
         setStatus({
           state: 'connected',
-          deviceName: selectedDevice.name || 'Carlsbro BLE-MIDI',
+          deviceName: selectedDevice.name || 'BLE-MIDI Cihazı',
           error: null,
         });
       } catch (err) {
