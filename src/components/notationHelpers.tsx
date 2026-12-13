@@ -90,7 +90,15 @@ export const NotationOverlayBadges: React.FC<{
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {/* Count-In 4..3..2..1 Overlay */}
       {countInNumber !== null && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-950/35 backdrop-blur-[2px]">
+        <div
+          data-testid="count-in-overlay"
+          data-blurred={countInNumber >= 3 ? 'true' : 'false'}
+          className={`absolute inset-0 flex items-center justify-center ${
+            countInNumber >= 3
+              ? 'bg-slate-950/20 backdrop-blur-[1px]'
+              : 'bg-transparent'
+          }`}
+        >
           <div className="flex flex-col items-center gap-1">
             <span className="text-xs uppercase tracking-[0.25em] text-cyan-300 font-semibold">
               Hazır Ol

@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   Bluetooth,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   ListMusic,
   Pause,
@@ -21,6 +23,10 @@ export interface MinimalTopBarProps {
   guidedStage: GuidedStage;
   bleStatus: MidiAdapterStatus;
   usbStatus: MidiAdapterStatus;
+  hasPrevLesson?: boolean;
+  hasNextLesson?: boolean;
+  onPrevLesson?: () => void;
+  onNextLesson?: () => void;
   onOpenPauseMenu: () => void;
   onOpenMidiSetup: () => void;
   onOpenLessonLibrary: () => void;
@@ -85,6 +91,10 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
   guidedStage,
   bleStatus,
   usbStatus,
+  hasPrevLesson = false,
+  hasNextLesson = false,
+  onPrevLesson,
+  onNextLesson,
   onOpenPauseMenu,
   onOpenMidiSetup,
   onOpenLessonLibrary,
@@ -132,13 +142,37 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             </span>
           </button>
 
-          <span
-            data-testid="topbar-lesson-title"
-            className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[140px] sm:max-w-[240px]"
-            title={activeLesson.title}
-          >
-            {activeLesson.title}
-          </span>
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              data-testid="prev-lesson-btn"
+              onClick={onPrevLesson}
+              disabled={!hasPrevLesson}
+              aria-label="Önceki Ders"
+              title="Önceki Ders"
+              className="h-7 w-6 rounded-lg bg-slate-900/90 border border-slate-700/80 hover:border-cyan-400/70 disabled:opacity-35 disabled:pointer-events-none text-slate-200 flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span
+              data-testid="topbar-lesson-title"
+              className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[120px] sm:max-w-[220px]"
+              title={activeLesson.title}
+            >
+              {activeLesson.title}
+            </span>
+            <button
+              type="button"
+              data-testid="next-lesson-btn"
+              onClick={onNextLesson}
+              disabled={!hasNextLesson}
+              aria-label="Sonraki Ders"
+              title="Sonraki Ders"
+              className="h-7 w-6 rounded-lg bg-slate-900/90 border border-slate-700/80 hover:border-cyan-400/70 disabled:opacity-35 disabled:pointer-events-none text-slate-200 flex items-center justify-center transition cursor-pointer shrink-0"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <span
             data-testid="guided-stage-pill"
@@ -167,7 +201,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
                   data-testid="topbar-watch-btn"
                   onClick={onWatchAndListen}
                   title="İzle ve Dinle"
-                  className="hidden sm:flex h-7 px-2 rounded-lg bg-indigo-500/20 border border-indigo-400/50 hover:border-indigo-300 text-indigo-200 text-[11px] font-semibold items-center gap-1 transition cursor-pointer"
+                  className="hidden lg:flex h-7 px-2 rounded-lg bg-indigo-500/20 border border-indigo-400/50 hover:border-indigo-300 text-indigo-200 text-[11px] font-semibold items-center gap-1 transition cursor-pointer"
                 >
                   <Eye className="w-3 h-3" />
                   <span>İzle</span>
@@ -189,7 +223,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             ) : (
               <Bluetooth className="w-3 h-3 text-cyan-400" />
             )}
-            <span className="truncate max-w-[78px] hidden sm:inline">
+            <span className="truncate max-w-[78px] hidden lg:inline">
               {conn.label}
             </span>
           </button>
@@ -202,7 +236,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             className="h-7 px-2 rounded-lg bg-slate-900/80 border border-slate-700/80 hover:border-cyan-400/60 flex items-center gap-1 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
           >
             <ListMusic className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="hidden md:inline">Dersler</span>
+            <span className="hidden lg:inline">Dersler</span>
             <span className="text-cyan-300 tabular-nums">{effectiveBpm} BPM</span>
           </button>
 

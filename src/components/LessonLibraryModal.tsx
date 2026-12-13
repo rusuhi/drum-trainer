@@ -86,16 +86,16 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
       testId="lesson-library-modal"
       maxWidthClass="max-w-4xl"
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2.5">
         {/* Category Tabs + MIDI Upload */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1">
             {CATEGORY_TABS.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setActiveCategory(cat)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                   activeCategory === cat
                     ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/60'
                     : 'bg-slate-900/70 text-slate-400 border border-slate-700/70 hover:text-slate-200'
@@ -144,7 +144,7 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
             Bu kategoride henüz ders yok.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
             {filteredLessons.map((lesson) => {
               const isActive = lesson.id === activeLessonId;
               const rec = records[lesson.id];
@@ -157,23 +157,23 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
                     onSelectLesson(lesson.id);
                     onClose();
                   }}
-                  className={`group relative flex flex-col justify-between p-3.5 rounded-2xl border transition cursor-pointer ${
+                  className={`group relative flex flex-col justify-between p-2.5 rounded-xl border transition cursor-pointer ${
                     isActive
                       ? 'bg-cyan-950/35 border-cyan-400/80 neon-cyan-glow'
                       : 'bg-slate-900/65 border-slate-700/70 hover:border-slate-500'
                   }`}
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[10px] font-bold uppercase tracking-wider text-cyan-300 shrink-0">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] font-bold uppercase tracking-wider text-cyan-300 shrink-0">
                           {lesson.category}
                         </span>
                         <div className="flex items-center gap-0.5" aria-label={`Zorluk ${lesson.difficulty}/3`}>
                           {[1, 2, 3].map((star) => (
                             <Star
                               key={star}
-                              className={`w-3 h-3 ${
+                              className={`w-2.5 h-2.5 ${
                                 star <= lesson.difficulty
                                   ? 'text-amber-400 fill-amber-400'
                                   : 'text-slate-600'
@@ -183,9 +183,9 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         {isActive && (
-                          <CheckCircle2 className="w-4 h-4 text-cyan-400" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
                         )}
                         {lesson.isImported && (
                           <button
@@ -195,7 +195,7 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
                               e.stopPropagation();
                               onDeleteLesson(lesson.id);
                             }}
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 transition cursor-pointer"
+                            className="p-0.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -203,16 +203,16 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
                       </div>
                     </div>
 
-                    <h3 className="mt-2 font-bold text-sm text-slate-100 group-hover:text-cyan-200 transition">
+                    <h3 className="mt-1.5 font-bold text-xs sm:text-sm text-slate-100 group-hover:text-cyan-200 transition leading-snug">
                       {lesson.title}
                     </h3>
-                    <p className="mt-1 text-xs text-slate-400 line-clamp-2">
+                    <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-2 leading-snug">
                       {lesson.description}
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-300">
-                    <div className="flex items-center gap-2">
+                  <div className="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1 text-[10px] text-slate-300">
+                    <div className="flex items-center gap-1.5">
                       <span className="flex items-center gap-1 font-semibold text-slate-200">
                         <Music className="w-3 h-3 text-cyan-400" />
                         {lesson.bpm} BPM
@@ -222,12 +222,12 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
                     </div>
 
                     {rec ? (
-                      <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-semibold">
-                        <Trophy className="w-3 h-3" />
+                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-semibold">
+                        <Trophy className="w-2.5 h-2.5" />
                         %{rec.bestAccuracy} • {rec.bestScore}
                       </span>
                     ) : (
-                      <span className="text-slate-500">Henüz çalınmadı</span>
+                      <span className="text-slate-500 truncate">Henüz çalınmadı</span>
                     )}
                   </div>
                 </div>

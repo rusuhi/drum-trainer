@@ -4,10 +4,16 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '../../src/App';
 import { Csd15DrumKit } from '../../src/components/Csd15DrumKit';
 import { MidiSetupModal } from '../../src/components/MidiSetupModal';
+import { NotationOverlayBadges } from '../../src/components/notationHelpers';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
-import type { KitPadId, PadGlowState, PracticeStats } from '../../src/types/drum';
+import type {
+  KitPadId,
+  PadGlowState,
+  PracticeSnapshot,
+  PracticeStats,
+} from '../../src/types/drum';
 
 class StubAudioContext {
   currentTime = 0;
@@ -395,6 +401,9 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     fireEvent.click(screen.getByTestId('summary-replay-btn'));
     expect(onReplay).toHaveBeenCalledTimes(1);
 
+    expect(screen.getByTestId('summary-continue-btn')).toHaveTextContent('→ SNARE');
+    expect(screen.getByTestId('summary-replay-btn')).toHaveTextContent('↻ KICK');
+
     fireEvent.click(screen.getByTestId('summary-continue-btn'));
     expect(onNextLesson).toHaveBeenCalledTimes(1);
   });
@@ -586,5 +595,120 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(screen.getByTestId('android-native-ble-hint')).toBeInTheDocument();
 
     nativeSpy.mockRestore();
+  });
+
+  it('clears count-in blur early on counts 2 and 1 in NotationOverlayBadges', () => {
+    const baseSnapshot: PracticeSnapshot = {
+      phase: 'count_in',
+      isDemo: false,
+      currentBeat: -3.5,
+      totalBeats: 16,
+      effectiveBpm: 55,
+      tempoScale: 1,
+      waitMode: false,
+      metronomeEnabled: true,
+      loopRange: { enabled: false, startMeasure: 1, endMeasure: 4 },
+      waitingNoteIds: [],
+      waitingPadIds: [],
+      judgedNoteGrades: {},
+      lastEvaluation: null,
+      lastCoachTip: null,
+      stats: {
+        score: 0,
+        combo: 0,
+        maxCombo: 0,
+        accuracy: 100,
+        counts: { perfect: 0, good: 0, early: 0, late: 0, miss: 0 },
+        extraHits: 0,
+        perPad: {
+          hihat: { hit: 0, total: 0 },
+          hihat_pedal: { hit: 0, total: 0 },
+          crash: { hit: 0, total: 0 },
+          snare: { hit: 0, total: 0 },
+          tom1: { hit: 0, total: 0 },
+          kick: { hit: 0, total: 0 },
+          tom2: { hit: 0, total: 0 },
+          tom3: { hit: 0, total: 0 },
+          ride: { hit: 0, total: 0 },
+        },
+      },
+    };
+
+    const { rerender } = render(<NotationOverlayBadges snapshot={baseSnapshot} />);
+    expect(screen.getByTestId('count-in-number')).toHaveTextContent('4');
+    expect(screen.getByTestId('count-in-overlay')).toHaveAttribute('data-blurred', 'true');
+
+    rerender(<NotationOverlayBadges snapshot={{ ...baseSnapshot, currentBeat: -2.5 }} />);
+    expect(screen.getByTestId('count-in-number')).toHaveTextContent('3');
+    expect(screen.getByTestId('count-in-overlay')).toHaveAttribute('data-blurred', 'true');
+
+    rerender(<NotationOverlayBadges snapshot={{ ...baseSnapshot, currentBeat: -1.5 }} />);
+    expect(screen.getByTestId('count-in-number')).toHaveTextContent('2');
+    const overlay2 = screen.getByTestId('count-in-overlay');
+    expect(overlay2).toHaveAttribute('data-blurred', 'false');
+    expect(overlay2.className).toContain('bg-transparent');
+    expect(overlay2.className).not.toContain('backdrop-blur');
+
+    rerender(<NotationOverlayBadges snapshot={{ ...baseSnapshot, currentBeat: -0.5 }} />);
+    expect(screen.getByTestId('count-in-number')).toHaveTextContent('1');
+    const overlay1 = screen.getByTestId('count-in-overlay');
+    expect(overlay1).toHaveAttribute('data-blurred', 'false');
+    expect(overlay1.className).toContain('bg-transparent');
+    expect(overlay1.className).not.toContain('backdrop-blur');
+  });
+
+  it('navigates lessons via < / > buttons and horizontal touch swipe on notation section, ignoring swipes while playing', () => {
+    vi.useFakeTimers();
+    render(<App />);
+
+    const prevBtn = screen.getByTestId('prev-lesson-btn');
+    const nextBtn = screen.getByTestId('next-lesson-btn');
+    const titleEl = screen.getByTestId('topbar-lesson-title');
+    const notationSection = screen.getByLabelText('Ritim ve Nota Görünümü');
+
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).not.toBeDisabled();
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[0].title);
+
+    fireEvent.click(nextBtn);
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[1].title);
+    expect(prevBtn).not.toBeDisabled();
+
+    fireEvent.click(prevBtn);
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[0].title);
+    expect(prevBtn).toBeDisabled();
+
+    // Swipe left (dx = -100) -> next lesson
+    fireEvent.touchStart(notationSection, {
+      changedTouches: [{ clientX: 250, clientY: 100 }],
+    });
+    fireEvent.touchEnd(notationSection, {
+      changedTouches: [{ clientX: 150, clientY: 104 }],
+    });
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[1].title);
+
+    // Swipe right (dx = 100) -> prev lesson
+    fireEvent.touchStart(notationSection, {
+      changedTouches: [{ clientX: 150, clientY: 100 }],
+    });
+    fireEvent.touchEnd(notationSection, {
+      changedTouches: [{ clientX: 250, clientY: 102 }],
+    });
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[0].title);
+
+    // Enter playing phase via intro-skip-btn + advancing past count-in
+    fireEvent.click(screen.getByTestId('intro-skip-btn'));
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    // Swipe left while playing must be ignored
+    fireEvent.touchStart(notationSection, {
+      changedTouches: [{ clientX: 250, clientY: 100 }],
+    });
+    fireEvent.touchEnd(notationSection, {
+      changedTouches: [{ clientX: 150, clientY: 100 }],
+    });
+    expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[0].title);
   });
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Eye, Play, Smartphone, X } from 'lucide-react';
 import { Csd15DrumKit } from './components/Csd15DrumKit';
 import { LessonLibraryModal } from './components/LessonLibraryModal';
@@ -29,6 +29,7 @@ export const App: React.FC = () => {
   const [summaryDismissed, setSummaryDismissed] = useState(false);
   const [isPortraitNarrow, setIsPortraitNarrow] = useState(checkPortraitNarrow);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const { setOverlayModalOpen } = trainer;
   useEffect(() => {
@@ -48,10 +49,14 @@ export const App: React.FC = () => {
   }, []);
 
   const currentLessonIndex = lessons.findIndex((l) => l.id === activeLesson.id);
+  const prevLesson =
+    currentLessonIndex > 0 ? lessons[currentLessonIndex - 1] : null;
   const nextLesson =
     currentLessonIndex >= 0 && currentLessonIndex + 1 < lessons.length
       ? lessons[currentLessonIndex + 1]
       : null;
+  const hasPrevLesson = prevLesson !== null;
+  const hasNextLesson = nextLesson !== null;
 
   const handleResumeOrStart = () => {
     if (snapshot.phase === 'paused') {
@@ -80,10 +85,54 @@ export const App: React.FC = () => {
     trainer.startYourTurn();
   };
 
+  const handlePrevLesson = () => {
+    if (!prevLesson) return;
+    setSummaryDismissed(false);
+    trainer.selectLesson(prevLesson.id);
+  };
+
   const handleNextLesson = () => {
     if (!nextLesson) return;
     setSummaryDismissed(false);
     trainer.selectLesson(nextLesson.id);
+  };
+
+  const handleNotationTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (
+      snapshot.phase === 'playing' ||
+      snapshot.phase === 'count_in' ||
+      snapshot.phase === 'waiting'
+    ) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleNotationTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start) return;
+    if (
+      snapshot.phase === 'playing' ||
+      snapshot.phase === 'count_in' ||
+      snapshot.phase === 'waiting'
+    ) {
+      return;
+    }
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0 && hasNextLesson) {
+        handleNextLesson();
+      } else if (dx > 0 && hasPrevLesson) {
+        handlePrevLesson();
+      }
+    }
   };
 
   const isIntroReady =
@@ -133,6 +182,10 @@ export const App: React.FC = () => {
         guidedStage={guidedStage}
         bleStatus={trainer.bleStatus}
         usbStatus={trainer.usbStatus}
+        hasPrevLesson={hasPrevLesson}
+        hasNextLesson={hasNextLesson}
+        onPrevLesson={handlePrevLesson}
+        onNextLesson={handleNextLesson}
         onOpenPauseMenu={() => trainer.setPauseMenuOpen(true)}
         onOpenMidiSetup={() => setMidiModalOpen(true)}
         onOpenLessonLibrary={() => setLessonModalOpen(true)}
@@ -145,6 +198,8 @@ export const App: React.FC = () => {
         {/* Top Rhythm / Notation Section */}
         <section
           aria-label="Ritim ve Nota Görünümü"
+          onTouchStart={handleNotationTouchStart}
+          onTouchEnd={handleNotationTouchEnd}
           className="relative flex-[54] min-h-0 overflow-hidden"
         >
           {trainer.visualMode === 'grid' && (

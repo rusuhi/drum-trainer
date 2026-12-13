@@ -33,7 +33,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -43,15 +43,15 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[90dvh] flex flex-col glass-hud rounded-2xl overflow-hidden border border-slate-700/80 shadow-[0_24px_64px_rgba(0,0,0,0.75)]`}
+        className={`w-full ${maxWidthClass} max-h-[94dvh] flex flex-col glass-hud rounded-2xl overflow-hidden border border-slate-700/80 shadow-[0_24px_64px_rgba(0,0,0,0.75)]`}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/60 shrink-0">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800 bg-slate-900/60 shrink-0">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-100">
+            <h2 className="text-sm sm:text-base font-bold text-slate-100">
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">{subtitle}</p>
             )}
           </div>
           <button
@@ -63,7 +63,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto studio-scroll p-4 sm:p-5">
+        <div className="flex-1 overflow-y-auto studio-scroll p-3 sm:p-4">
           {children}
         </div>
       </div>

@@ -108,59 +108,136 @@ export const BUILT_IN_LESSONS: Lesson[] = [
   // Level 1: Temel (12 ders)
   {
     id: 'lesson-01-snare-ikilik',
-    title: '1. Snare İkilik Notalar',
-    description: '1 ve 3. vuruşlarda sakin ve dengeli Snare vuruşlarıyla ilk nabzı yakala.',
+    title: "1. Snare: 2'lik, 4'lük ve 8'lik Geçiş",
+    description:
+      "1. ölçüde 2'lik vuruşlarla başla; 4'lük akış ve kapanışta 8'lik Snare çiftiyle ritmik geçiş yap.",
     category: 'Temel',
     difficulty: 1,
     bpm: 55,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-01', 4, 4, () => [
-      { offset: 0, voice: 'snare', velocity: 106 },
-      { offset: 2, voice: 'snare', velocity: 104 },
-    ]),
+    notes: buildMeasureNotes('lesson-01', 4, 4, (m) => {
+      if (m === 0) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 2, voice: 'snare', velocity: 104 },
+        ];
+      }
+      if (m === 1) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 1, voice: 'snare', velocity: 102 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+          { offset: 3, voice: 'snare', velocity: 102 },
+        ];
+      }
+      if (m === 2) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+          { offset: 3, voice: 'snare', velocity: 102 },
+        ];
+      }
+      return [
+        { offset: 0, voice: 'snare', velocity: 108 },
+        { offset: 1, voice: 'snare', velocity: 102 },
+        { offset: 2, voice: 'snare', velocity: 106 },
+        { offset: 2.5, voice: 'snare', velocity: 98 },
+        { offset: 3, voice: 'snare', velocity: 108 },
+      ];
+    }),
   },
   {
     id: 'lesson-02-snare-dortluk',
-    title: '2. Snare Dörtlük Notalar',
-    description: 'Her ölçüde 1-2-3-4 vuruşlarını Snare üzerinde eşit aralıklarla çal.',
+    title: "2. Snare: 4'lük ve 8'lik Varyasyonlar",
+    description:
+      "4'lük temel nabız içinde 8'lik Snare bölünmeleriyle el kontrolünü ve zamanlamayı geliştir.",
     category: 'Temel',
     difficulty: 1,
     bpm: 58,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-02', 4, 4, () => [
-      { offset: 0, voice: 'snare', velocity: 108 },
-      { offset: 1, voice: 'snare', velocity: 102 },
-      { offset: 2, voice: 'snare', velocity: 106 },
-      { offset: 3, voice: 'snare', velocity: 102 },
-    ]),
+    notes: buildMeasureNotes('lesson-02', 4, 4, (m) => {
+      if (m === 0) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 1, voice: 'snare', velocity: 102 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+          { offset: 3, voice: 'snare', velocity: 102 },
+        ];
+      }
+      if (m === 1) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 1, voice: 'snare', velocity: 102 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+          { offset: 2.5, voice: 'snare', velocity: 98 },
+          { offset: 3, voice: 'snare', velocity: 104 },
+        ];
+      }
+      if (m === 2) {
+        return [
+          { offset: 0, voice: 'snare', velocity: 108 },
+          { offset: 0.5, voice: 'snare', velocity: 98 },
+          { offset: 1, voice: 'snare', velocity: 104 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+          { offset: 3, voice: 'snare', velocity: 104 },
+          { offset: 3.5, voice: 'snare', velocity: 98 },
+        ];
+      }
+      return [
+        { offset: 0, voice: 'snare', velocity: 108 },
+        { offset: 1, voice: 'snare', velocity: 104 },
+        { offset: 1.5, voice: 'snare', velocity: 98 },
+        { offset: 2, voice: 'snare', velocity: 106 },
+        { offset: 2.5, voice: 'snare', velocity: 98 },
+        { offset: 3, voice: 'snare', velocity: 108 },
+      ];
+    }),
   },
   {
     id: 'lesson-03-kick-ikilik-dortluk',
-    title: '3. Kick İkilik ve Dörtlük',
-    description: 'İlk iki ölçüde 1-3 Kick, sonraki iki ölçüde dörtlük Kick vuruşlarıyla pedal kontrolü.',
+    title: "3. Kick: 2'lik, 4'lük ve 8'lik Geçiş",
+    description:
+      "2'lik Kick vuruşlarından 4'lük yürüyüşe ve kapanış ölçüsünde 8'lik çift Kick pedal tekniğine geç.",
     category: 'Temel',
     difficulty: 1,
     bpm: 58,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-03', 4, 4, (m) =>
-      m < 2
-        ? [
-            { offset: 0, voice: 'kick', velocity: 110 },
-            { offset: 2, voice: 'kick', velocity: 108 },
-          ]
-        : [
-            { offset: 0, voice: 'kick', velocity: 110 },
-            { offset: 1, voice: 'kick', velocity: 104 },
-            { offset: 2, voice: 'kick', velocity: 108 },
-            { offset: 3, voice: 'kick', velocity: 104 },
-          ],
-    ),
+    notes: buildMeasureNotes('lesson-03', 4, 4, (m) => {
+      if (m === 0) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 2, voice: 'kick', velocity: 108 },
+        ];
+      }
+      if (m === 1) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'kick', velocity: 104 },
+          { offset: 2, voice: 'kick', velocity: 108 },
+          { offset: 3, voice: 'kick', velocity: 104 },
+        ];
+      }
+      if (m === 2) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 2, voice: 'kick', velocity: 108 },
+          { offset: 3, voice: 'kick', velocity: 104 },
+        ];
+      }
+      return [
+        { offset: 0, voice: 'kick', velocity: 110 },
+        { offset: 1, voice: 'kick', velocity: 104 },
+        { offset: 2, voice: 'kick', velocity: 110 },
+        { offset: 2.5, voice: 'kick', velocity: 104 },
+        { offset: 3, voice: 'kick', velocity: 108 },
+      ];
+    }),
   },
   {
     id: 'lesson-04-hihat-kapali-dortluk',
@@ -181,35 +258,94 @@ export const BUILT_IN_LESSONS: Lesson[] = [
   },
   {
     id: 'lesson-05-kick-snare-ikilik',
-    title: '5. Kick ve Snare İkilik Geçiş',
-    description: '1. vuruşta Kick, 3. vuruşta Snare ile el ve ayak arasında ilk geçişi kur.',
+    title: "5. Kick & Snare: 2'likten 8'liğe",
+    description:
+      "2'lik karşılıklı vuruşlarla başla; 4'lük ve 8'lik Kick-Snare cümleleriyle el-ayak uyumunu kur.",
     category: 'Temel',
     difficulty: 1,
     bpm: 60,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-05', 4, 4, () => [
-      { offset: 0, voice: 'kick', velocity: 110 },
-      { offset: 2, voice: 'snare', velocity: 106 },
-    ]),
+    notes: buildMeasureNotes('lesson-05', 4, 4, (m) => {
+      if (m === 0) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 2, voice: 'snare', velocity: 106 },
+        ];
+      }
+      if (m === 1) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'snare', velocity: 106 },
+          { offset: 2, voice: 'kick', velocity: 110 },
+          { offset: 3, voice: 'snare', velocity: 106 },
+        ];
+      }
+      if (m === 2) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'snare', velocity: 106 },
+          { offset: 2.5, voice: 'kick', velocity: 108 },
+          { offset: 3, voice: 'snare', velocity: 106 },
+        ];
+      }
+      return [
+        { offset: 0, voice: 'kick', velocity: 110 },
+        { offset: 1, voice: 'snare', velocity: 106 },
+        { offset: 2, voice: 'snare', velocity: 104 },
+        { offset: 2.5, voice: 'snare', velocity: 98 },
+        { offset: 3, voice: 'snare', velocity: 108 },
+      ];
+    }),
   },
   {
     id: 'lesson-06-kick-snare-dortluk',
-    title: '6. Kick ve Snare Dörtlük',
-    description: '1-3 Kick ve 2-4 Snare düzeniyle temel bateri omurgasını oluştur.',
+    title: "6. Kick & Snare: 4'lük ve 8'lik Kalıplar",
+    description:
+      "4'lük Kick-Snare omurgasını 8'lik çift Kick ve kapanış Snare vuruşlarıyla dinamikleştir.",
     category: 'Temel',
     difficulty: 1,
     bpm: 62,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-06', 4, 4, () => [
-      { offset: 0, voice: 'kick', velocity: 110 },
-      { offset: 1, voice: 'snare', velocity: 106 },
-      { offset: 2, voice: 'kick', velocity: 110 },
-      { offset: 3, voice: 'snare', velocity: 106 },
-    ]),
+    notes: buildMeasureNotes('lesson-06', 4, 4, (m) => {
+      if (m === 0) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'snare', velocity: 106 },
+          { offset: 2, voice: 'kick', velocity: 110 },
+          { offset: 3, voice: 'snare', velocity: 106 },
+        ];
+      }
+      if (m === 1) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'snare', velocity: 106 },
+          { offset: 2, voice: 'kick', velocity: 110 },
+          { offset: 2.5, voice: 'kick', velocity: 104 },
+          { offset: 3, voice: 'snare', velocity: 106 },
+        ];
+      }
+      if (m === 2) {
+        return [
+          { offset: 0, voice: 'kick', velocity: 110 },
+          { offset: 1, voice: 'snare', velocity: 106 },
+          { offset: 1.5, voice: 'kick', velocity: 104 },
+          { offset: 2, voice: 'kick', velocity: 110 },
+          { offset: 3, voice: 'snare', velocity: 106 },
+        ];
+      }
+      return [
+        { offset: 0, voice: 'kick', velocity: 110 },
+        { offset: 1, voice: 'snare', velocity: 106 },
+        { offset: 2, voice: 'kick', velocity: 110 },
+        { offset: 2.5, voice: 'kick', velocity: 104 },
+        { offset: 3, voice: 'snare', velocity: 108 },
+        { offset: 3.5, voice: 'snare', velocity: 100 },
+      ];
+    }),
   },
   {
     id: 'lesson-07-hihat-kick-birlikte',

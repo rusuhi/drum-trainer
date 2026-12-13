@@ -12,6 +12,8 @@ jobs:
   build-android:
     name: Build Debug APK
     runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Istanbul
 
     steps:
       - name: Checkout repository
@@ -22,6 +24,9 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
+
+      - name: Set runner timezone to Europe/Istanbul
+        run: sudo timedatectl set-timezone Europe/Istanbul
 
       - name: Set up Java 17 Temurin
         uses: actions/setup-java@v4

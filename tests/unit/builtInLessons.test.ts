@@ -56,4 +56,39 @@ describe('builtInLessons', () => {
     expect(allVoices.has('crash')).toBe(true);
     expect(allVoices.has('ride')).toBe(true);
   });
+
+  it('enriches starter lessons 1, 2, 3, 5, 6 with varied rhythmic measures while preserving pad sets', () => {
+    const expectations = [
+      { id: 'lesson-01-snare-ikilik', voices: ['snare'] },
+      { id: 'lesson-02-snare-dortluk', voices: ['snare'] },
+      { id: 'lesson-03-kick-ikilik-dortluk', voices: ['kick'] },
+      { id: 'lesson-05-kick-snare-ikilik', voices: ['kick', 'snare'] },
+      { id: 'lesson-06-kick-snare-dortluk', voices: ['kick', 'snare'] },
+    ];
+
+    for (const { id, voices } of expectations) {
+      const lesson = BUILT_IN_LESSONS.find((l) => l.id === id);
+      expect(lesson).toBeDefined();
+      if (!lesson) continue;
+
+      expect(lesson.notes[0].beat).toBe(0);
+
+      const lessonVoices = [...new Set(lesson.notes.map((n) => n.voice))].sort();
+      expect(lessonVoices).toEqual([...voices].sort());
+
+      const measureSignatures = new Set<string>();
+      for (let m = 0; m < lesson.totalMeasures; m += 1) {
+        const start = m * lesson.beatsPerMeasure;
+        const end = start + lesson.beatsPerMeasure;
+        const barNotes = lesson.notes
+          .filter((n) => n.beat >= start && n.beat < end)
+          .map((n) => `${n.voice}@${n.beat - start}`);
+        expect(barNotes.length).toBeGreaterThan(0);
+        measureSignatures.add(barNotes.join(','));
+      }
+
+      expect(measureSignatures.size).toBeGreaterThanOrEqual(3);
+      expect(lesson.notes.some((n) => (n.beat * 2) % 2 === 1)).toBe(true);
+    }
+  });
 });
