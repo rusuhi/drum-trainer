@@ -9,6 +9,7 @@ import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
 import { StepSequencerModal } from '../../src/components/StepSequencerModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
+import { saveLessonRecord } from '../../src/storage/persistence';
 import type {
   KitPadId,
   PadGlowState,
@@ -105,7 +106,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('renders MinimalTopBar, RhythmGridCanvas by default, and all 9 CSD15 drum pads', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(screen.getByTestId('pause-menu-btn')).toBeInTheDocument();
     expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
@@ -148,7 +149,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('switches between Izgara (grid), Nota (staff), and Şelale (waterfall) modes inside PauseMenuModal', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
 
@@ -169,7 +170,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('lights up virtual pads when tapped via pointerDown', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     const snarePad = screen.getByTestId('pad-snare');
     expect(snarePad).toHaveAttribute('data-active', 'false');
@@ -184,7 +185,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
 
   it('advances guided intro on pad hits, renders intro-continue-btn, and supports skipIntro', () => {
     vi.useFakeTimers();
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(screen.getByTestId('intro-coaching-card')).toHaveTextContent(/Snare/i);
     fireEvent.pointerDown(screen.getByTestId('pad-snare'));
@@ -204,7 +205,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('removes A-B loop and range sliders from PauseMenuModal and supports volume/tempo steppers and guided flow label', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     const pauseModal = screen.getByTestId('pause-menu-modal');
@@ -243,7 +244,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('skips guided intro directly to İzle ve Dinle when intro-skip-btn is clicked', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
       'Enstrümanları Tanı',
@@ -255,7 +256,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('opens LessonLibraryModal from PauseMenuModal and selects a lesson', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
@@ -279,7 +280,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('opens MidiSetupModal from PauseMenuModal with muteUserHitSynthOnMidi toggle, BLE/USB, MIDI Learn, and Raw Monitor', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     fireEvent.click(screen.getByTestId('pause-midi-btn'));
@@ -684,7 +685,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
 
   it('navigates lessons via < / > buttons and horizontal touch swipe on notation section, ignoring swipes while playing', () => {
     vi.useFakeTimers();
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     const prevBtn = screen.getByTestId('prev-lesson-btn');
     const nextBtn = screen.getByTestId('next-lesson-btn');
@@ -738,7 +739,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('opens StepSequencerModal from LessonLibraryModal, edits steps and BPM stepper without range sliders, and saves a custom lesson', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(BUILT_IN_LESSONS).toHaveLength(27);
 
@@ -776,7 +777,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('opens AnalyticsModal from MinimalTopBar and resets analytics', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('analytics-btn'));
     const analyticsModal = screen.getByTestId('analytics-modal');
@@ -790,7 +791,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
   });
 
   it('supports auto-speedup, backing track, gap click, and limb mute controls in PauseMenuModal', () => {
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     const pauseModal = screen.getByTestId('pause-menu-modal');
@@ -825,7 +826,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
 
   it('renders calibration controls and hands-free pause toggle in MidiSetupModal', () => {
     vi.useFakeTimers();
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     fireEvent.click(screen.getByTestId('pause-midi-btn'));
@@ -902,7 +903,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(screen.getByTestId('step-sequencer-modal')).toBeInTheDocument();
     unmountSeq();
 
-    render(<App />);
+    render(<App initialScreen="practice" />);
     fireEvent.click(screen.getByTestId('pause-menu-btn'));
     fireEvent.click(screen.getByTestId('pause-midi-btn'));
     fireEvent.click(screen.getByTestId('start-calibration-btn'));
@@ -918,5 +919,306 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(screen.getByTestId('calibration-status')).toHaveTextContent(
       'Otomatik Kalibrasyon Hazır',
     );
+  });
+});
+
+function createValidDrumMidiFile(name = 'TestGroove.mid'): File {
+  const track = [
+    0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20, // 120 BPM
+    0x00, 0xff, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08, // 4/4
+    0x00, 0x99, 36, 110, // Kick beat 0
+    0x83, 0x60, 38, 105, // Snare beat 1
+    0x00, 0xff, 0x2f, 0x00, // EOT
+  ];
+  const bytes = new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64,
+    0x00, 0x00, 0x00, 0x06,
+    0x00, 0x00,
+    0x00, 0x01,
+    0x01, 0xe0, // 480 TPQN
+    0x4d, 0x54, 0x72, 0x6b,
+    (track.length >> 24) & 0xff,
+    (track.length >> 16) & 0xff,
+    (track.length >> 8) & 0xff,
+    track.length & 0xff,
+    ...track,
+  ]);
+  const file = new File([bytes], name, { type: 'audio/midi' });
+  Object.defineProperty(file, 'arrayBuffer', {
+    value: async () => bytes.buffer.slice(0),
+  });
+  return file;
+}
+
+describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopBar', () => {
+  beforeAll(() => {
+    Object.defineProperty(window, 'AudioContext', {
+      writable: true,
+      configurable: true,
+      value: StubAudioContext,
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () => null,
+    );
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it('launches on HomeScreen by default with 5 units, unique home-start-lesson-btn, carousel prev/next without scrollTo, and node navigation to practice', () => {
+    render(<App />);
+
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('grid-canvas')).not.toBeInTheDocument();
+
+    for (let i = 1; i <= 5; i += 1) {
+      expect(screen.getByTestId(`unit-card-unit-${i}`)).toBeInTheDocument();
+    }
+
+    // Unique start button only on active unit
+    expect(screen.getAllByTestId('home-start-lesson-btn')).toHaveLength(1);
+    expect(screen.getByTestId('unit-card-unit-1')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    const prevBtn = screen.getByTestId('home-carousel-prev');
+    const nextBtn = screen.getByTestId('home-carousel-next');
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).not.toBeDisabled();
+
+    fireEvent.click(nextBtn);
+    expect(screen.getByTestId('unit-card-unit-2')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(screen.getAllByTestId('home-start-lesson-btn')).toHaveLength(1);
+    expect(prevBtn).not.toBeDisabled();
+
+    fireEvent.click(prevBtn);
+    expect(screen.getByTestId('unit-card-unit-1')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+
+    // Click a node in Unit 4 directly -> switches to practice screen with that lesson
+    const unit4Lesson = BUILT_IN_LESSONS[17]; // lesson-18
+    fireEvent.click(screen.getByTestId(`unit-lesson-node-${unit4Lesson.id}`));
+    expect(screen.queryByTestId('home-screen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      unit4Lesson.title,
+    );
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+
+    // Return to home via back-to-home-btn
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+  });
+
+  it('starts HomeScreen on the unit containing the first uncompleted built-in lesson', () => {
+    const passingStats: PracticeStats = {
+      score: 1000,
+      combo: 0,
+      maxCombo: 10,
+      accuracy: 95,
+      counts: { perfect: 8, good: 2, early: 0, late: 0, miss: 0 },
+      extraHits: 0,
+      perPad: {
+        hihat: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        snare: { hit: 5, total: 5, deltaSumMs: 0, deltaCount: 5 },
+        tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        kick: { hit: 5, total: 5, deltaSumMs: 0, deltaCount: 5 },
+        tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      },
+      timingDeltasMs: [0],
+      meanDeltaMs: 0,
+    };
+
+    for (let i = 0; i < 6; i += 1) {
+      saveLessonRecord(passingStats, BUILT_IN_LESSONS[i].id);
+    }
+
+    render(<App />);
+    expect(screen.getByTestId('unit-card-unit-2')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(
+      within(screen.getByTestId('unit-card-unit-2')).getByTestId(
+        'home-start-lesson-btn',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('supports Özel & MIDI tab (StepSequencer, custom play/delete, .mid import & error alert) and Gelişim tab + reset', async () => {
+    render(<App />);
+
+    // Open Özel & MIDI tab
+    fireEvent.click(screen.getByTestId('home-tab-custom'));
+    expect(screen.getByTestId('home-custom-panel')).toBeInTheDocument();
+
+    // Open StepSequencerModal from HomeScreen and save custom lesson
+    fireEvent.click(screen.getByTestId('home-open-sequencer-btn'));
+    expect(screen.getByTestId('step-sequencer-modal')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('sequencer-title-input'), {
+      target: { value: 'Özel Funkım' },
+    });
+    fireEvent.click(screen.getByTestId('sequencer-save-btn'));
+
+    // Auto-transitions to practice screen
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'Özel Funkım',
+    );
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+
+    // Custom lesson appears on Özel & MIDI tab
+    fireEvent.click(screen.getByTestId('home-tab-custom'));
+    const customCard = screen.getByText('Özel Funkım').closest('[data-testid^="home-custom-lesson-"]');
+    expect(customCard).not.toBeNull();
+    const customId = customCard!.getAttribute('data-testid')!.replace('home-custom-lesson-', '');
+
+    // Play custom lesson -> practice screen
+    fireEvent.click(screen.getByTestId(`home-play-custom-${customId}`));
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'Özel Funkım',
+    );
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+    fireEvent.click(screen.getByTestId('home-tab-custom'));
+
+    // Delete custom lesson
+    fireEvent.click(screen.getByTestId(`home-delete-custom-${customId}`));
+    expect(screen.queryByTestId(`home-custom-lesson-${customId}`)).not.toBeInTheDocument();
+
+    // Invalid .mid file shows alert error without leaving HomeScreen
+    const badFile = new File(['not-a-midi'], 'broken.mid', {
+      type: 'audio/midi',
+    });
+    Object.defineProperty(badFile, 'arrayBuffer', {
+      value: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('home-midi-file-input'), {
+        target: { files: [badFile] },
+      });
+    });
+    expect(screen.getByTestId('home-midi-import-error')).toHaveAttribute(
+      'role',
+      'alert',
+    );
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+
+    // Valid .mid file imports and transitions to practice screen
+    const goodFile = createValidDrumMidiFile('TestGroove.mid');
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('home-midi-file-input'), {
+        target: { files: [goodFile] },
+      });
+    });
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'TestGroove',
+    );
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+
+    // Gelişim tab & reset
+    fireEvent.click(screen.getByTestId('home-tab-analytics'));
+    expect(screen.getByTestId('home-analytics-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('home-analytics-streak')).toHaveTextContent('0 gün');
+    expect(screen.getByTestId('home-analytics-duration')).toHaveTextContent('0 dk');
+    expect(screen.getByTestId('home-analytics-sessions')).toHaveTextContent('0');
+    expect(screen.getByTestId('home-analytics-completed')).toHaveTextContent(
+      '0 / 27',
+    );
+    fireEvent.click(screen.getByTestId('home-reset-analytics-btn'));
+    expect(screen.getByTestId('home-analytics-sessions')).toHaveTextContent('0');
+  });
+
+  it('opens SideDrawer with zero range sliders, handles settings/volume steppers, Escape/backdrop close, and single-dialog MIDI/Analytics transitions', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('home-menu-btn'));
+    const drawer = screen.getByTestId('side-drawer');
+    expect(drawer).toBeInTheDocument();
+    expect(drawer).toHaveAttribute('role', 'dialog');
+    expect(drawer.querySelectorAll('input[type="range"]')).toHaveLength(0);
+    expect(screen.getByTestId('drawer-completed-count')).toHaveTextContent(
+      '0 / 27',
+    );
+
+    // Volume stepper
+    expect(screen.getByTestId('drawer-volume-value')).toHaveTextContent('85%');
+    fireEvent.click(screen.getByTestId('drawer-volume-dec'));
+    expect(screen.getByTestId('drawer-volume-value')).toHaveTextContent('75%');
+    fireEvent.click(screen.getByTestId('drawer-volume-inc'));
+    expect(screen.getByTestId('drawer-volume-value')).toHaveTextContent('85%');
+
+    // Mode & feature toggles
+    fireEvent.click(screen.getByTestId('drawer-mode-staff'));
+    expect(screen.getByTestId('drawer-mode-staff')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(screen.getByTestId('drawer-metronome-toggle'));
+    fireEvent.click(screen.getByTestId('drawer-backing-toggle'));
+    fireEvent.click(screen.getByTestId('drawer-speedup-toggle'));
+    fireEvent.click(screen.getByTestId('drawer-mute-synth-toggle'));
+    fireEvent.click(screen.getByTestId('drawer-handsfree-toggle'));
+
+    // Escape closes drawer
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('side-drawer')).not.toBeInTheDocument();
+
+    // Backdrop click closes drawer
+    fireEvent.click(screen.getByTestId('home-menu-btn'));
+    expect(screen.getByTestId('side-drawer')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('side-drawer-backdrop'));
+    expect(screen.queryByTestId('side-drawer')).not.toBeInTheDocument();
+
+    // Open MIDI from drawer -> closes drawer before opening MidiSetupModal
+    fireEvent.click(screen.getByTestId('home-menu-btn'));
+    fireEvent.click(screen.getByTestId('drawer-open-midi-btn'));
+    expect(screen.queryByTestId('side-drawer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('midi-setup-modal')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(
+      within(screen.getByTestId('midi-setup-modal')).getByLabelText('Kapat'),
+    );
+
+    // Open Analytics tab from drawer
+    fireEvent.click(screen.getByTestId('home-menu-btn'));
+    fireEvent.click(screen.getByTestId('drawer-open-analytics-btn'));
+    expect(screen.queryByTestId('side-drawer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('home-analytics-panel')).toBeInTheDocument();
+  });
+
+  it('switches view modes directly from MinimalTopBar (Izgara | Nota | Şelale) and returns home via back-to-home-btn', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('home-start-lesson-btn'));
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('topbar-mode-staff'));
+    expect(screen.getByTestId('staff-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('grid-canvas')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('topbar-mode-waterfall'));
+    expect(screen.getByTestId('waterfall-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('staff-canvas')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('topbar-mode-grid'));
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('waterfall-canvas')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
   });
 });

@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Eye, Play, Smartphone, X } from 'lucide-react';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { Csd15DrumKit } from './components/Csd15DrumKit';
+import { HomeScreen, type HomeTab } from './components/HomeScreen';
 import { LessonLibraryModal } from './components/LessonLibraryModal';
 import { MidiSetupModal } from './components/MidiSetupModal';
 import { MinimalTopBar } from './components/MinimalTopBar';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { RhythmGridCanvas } from './components/RhythmGridCanvas';
 import { SessionSummaryModal } from './components/SessionSummaryModal';
+import { SideDrawer } from './components/SideDrawer';
 import { StaffNotationCanvas } from './components/StaffNotationCanvas';
 import { StepSequencerModal } from './components/StepSequencerModal';
 import { WaterfallCanvas } from './components/WaterfallCanvas';
@@ -15,17 +17,26 @@ import { useDrumTrainer } from './hooks/useDrumTrainer';
 import { useWakeLock } from './hooks/useWakeLock';
 import { PAD_META } from './midi/midiMapper';
 
+export interface AppProps {
+  initialScreen?: 'home' | 'practice';
+}
+
 function checkPortraitNarrow(): boolean {
   if (typeof window === 'undefined') return false;
   return window.innerWidth < window.innerHeight && window.innerWidth < 768;
 }
 
-export const App: React.FC = () => {
+export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
   const trainer = useDrumTrainer();
   const { snapshot, activeLesson, lessons, guidedStage } = trainer;
 
   useWakeLock(snapshot.phase === 'playing' || snapshot.phase === 'count_in');
 
+  const [activeScreen, setActiveScreen] = useState<'home' | 'practice'>(
+    initialScreen,
+  );
+  const [homeTab, setHomeTab] = useState<HomeTab>('courses');
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
   const [midiModalOpen, setMidiModalOpen] = useState(false);
   const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
@@ -38,10 +49,17 @@ export const App: React.FC = () => {
   const { setOverlayModalOpen } = trainer;
   useEffect(() => {
     setOverlayModalOpen(
-      lessonModalOpen || midiModalOpen || analyticsModalOpen || sequencerModalOpen,
+      activeScreen === 'home' ||
+        drawerOpen ||
+        lessonModalOpen ||
+        midiModalOpen ||
+        analyticsModalOpen ||
+        sequencerModalOpen,
     );
   }, [
+    activeScreen,
     analyticsModalOpen,
+    drawerOpen,
     lessonModalOpen,
     midiModalOpen,
     sequencerModalOpen,
@@ -147,12 +165,33 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleBackToHome = () => {
+    trainer.setPauseMenuOpen(false);
+    setActiveScreen('home');
+  };
+
+  const handleSelectLessonFromHome = (lessonId: string) => {
+    setSummaryDismissed(false);
+    trainer.setPauseMenuOpen(false);
+    trainer.selectLesson(lessonId);
+    setActiveScreen('practice');
+  };
+
+  const handleImportMidiFromHome = async (file: File) => {
+    const imported = await trainer.importMidiFile(file);
+    setSummaryDismissed(false);
+    trainer.setPauseMenuOpen(false);
+    setActiveScreen('practice');
+    return imported;
+  };
+
   const isIntroReady =
     guidedStage === 'intro' &&
     trainer.introTargetPad === null &&
     trainer.introConfirmedPad === null;
 
   const summaryOpen =
+    activeScreen === 'practice' &&
     (guidedStage === 'summary' ||
       (guidedStage === 'free' &&
         snapshot.phase === 'completed' &&
@@ -187,27 +226,50 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Slim Single-Row Minimal Top Bar */}
-      <MinimalTopBar
-        activeLesson={activeLesson}
-        snapshot={snapshot}
-        guidedStage={guidedStage}
-        bleStatus={trainer.bleStatus}
-        usbStatus={trainer.usbStatus}
-        hasPrevLesson={hasPrevLesson}
-        hasNextLesson={hasNextLesson}
-        onPrevLesson={handlePrevLesson}
-        onNextLesson={handleNextLesson}
-        onOpenPauseMenu={() => trainer.setPauseMenuOpen(true)}
-        onOpenMidiSetup={() => setMidiModalOpen(true)}
-        onOpenLessonLibrary={() => setLessonModalOpen(true)}
-        onOpenAnalytics={() => setAnalyticsModalOpen(true)}
-        onResumeOrStart={handleResumeOrStart}
-        onWatchAndListen={handleWatchAndListen}
-      />
+      {activeScreen === 'home' ? (
+        <HomeScreen
+          lessons={lessons}
+          records={trainer.records}
+          analytics={trainer.analytics}
+          activeLessonId={activeLesson.id}
+          bleStatus={trainer.bleStatus}
+          usbStatus={trainer.usbStatus}
+          activeTab={homeTab}
+          onTabChange={setHomeTab}
+          onOpenMenu={() => setDrawerOpen(true)}
+          onOpenMidiSetup={() => setMidiModalOpen(true)}
+          onOpenSequencer={() => setSequencerModalOpen(true)}
+          onImportMidi={handleImportMidiFromHome}
+          onDeleteLesson={trainer.removeImportedLesson}
+          onSelectLesson={handleSelectLessonFromHome}
+          onResetAnalytics={trainer.resetAnalytics}
+        />
+      ) : (
+        <>
+          {/* Slim Single-Row Minimal Top Bar */}
+          <MinimalTopBar
+            activeLesson={activeLesson}
+            snapshot={snapshot}
+            guidedStage={guidedStage}
+            bleStatus={trainer.bleStatus}
+            usbStatus={trainer.usbStatus}
+            visualMode={trainer.visualMode}
+            onVisualModeChange={trainer.setVisualMode}
+            onBackToHome={handleBackToHome}
+            hasPrevLesson={hasPrevLesson}
+            hasNextLesson={hasNextLesson}
+            onPrevLesson={handlePrevLesson}
+            onNextLesson={handleNextLesson}
+            onOpenPauseMenu={() => trainer.setPauseMenuOpen(true)}
+            onOpenMidiSetup={() => setMidiModalOpen(true)}
+            onOpenLessonLibrary={() => setLessonModalOpen(true)}
+            onOpenAnalytics={() => setAnalyticsModalOpen(true)}
+            onResumeOrStart={handleResumeOrStart}
+            onWatchAndListen={handleWatchAndListen}
+          />
 
-      {/* Guaranteed Phone-Landscape Split Stage */}
-      <main className="relative z-10 flex-1 min-h-0 flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+          {/* Guaranteed Phone-Landscape Split Stage */}
+          <main className="relative z-10 flex-1 min-h-0 flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {/* Top Rhythm / Notation Section */}
         <section
           aria-label="Ritim ve Nota Görünümü"
@@ -349,10 +411,42 @@ export const App: React.FC = () => {
           />
         </section>
       </main>
+        </>
+      )}
 
-      {/* Modals */}
+      {/* Side Drawer & Modals */}
+      <SideDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        records={trainer.records}
+        analytics={trainer.analytics}
+        bleStatus={trainer.bleStatus}
+        usbStatus={trainer.usbStatus}
+        visualMode={trainer.visualMode}
+        volume={trainer.volume}
+        metronomeEnabled={snapshot.metronomeEnabled}
+        backingTrackEnabled={trainer.backingTrackEnabled}
+        autoSpeedUpEnabled={trainer.autoSpeedUpEnabled}
+        muteUserHitSynthOnMidi={trainer.muteUserHitSynthOnMidi}
+        handsFreePauseEnabled={trainer.handsFreePauseEnabled}
+        onOpenAnalytics={() => {
+          setHomeTab('analytics');
+          setActiveScreen('home');
+        }}
+        onOpenMidiSetup={() => setMidiModalOpen(true)}
+        onVisualModeChange={trainer.setVisualMode}
+        onVolumeChange={trainer.setVolume}
+        onToggleMetronome={() =>
+          trainer.setMetronomeEnabled(!snapshot.metronomeEnabled)
+        }
+        onToggleBackingTrack={trainer.setBackingTrackEnabled}
+        onToggleAutoSpeedUp={trainer.setAutoSpeedUpEnabled}
+        onToggleMuteUserHitSynthOnMidi={trainer.setMuteUserHitSynthOnMidi}
+        onToggleHandsFreePause={trainer.setHandsFreePauseEnabled}
+      />
+
       <PauseMenuModal
-        open={trainer.pauseMenuOpen}
+        open={activeScreen === 'practice' && trainer.pauseMenuOpen}
         activeLesson={activeLesson}
         snapshot={snapshot}
         visualMode={trainer.visualMode}
@@ -457,6 +551,7 @@ export const App: React.FC = () => {
         onCreateLesson={(lesson) => {
           setSummaryDismissed(false);
           trainer.createCustomLesson(lesson);
+          setActiveScreen('practice');
         }}
       />
 

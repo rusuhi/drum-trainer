@@ -16,6 +16,7 @@ import type {
   Lesson,
   MidiAdapterStatus,
   PracticeSnapshot,
+  VisualMode,
 } from '../types/drum';
 
 export interface MinimalTopBarProps {
@@ -24,6 +25,9 @@ export interface MinimalTopBarProps {
   guidedStage: GuidedStage;
   bleStatus: MidiAdapterStatus;
   usbStatus: MidiAdapterStatus;
+  visualMode?: VisualMode;
+  onVisualModeChange?: (mode: VisualMode) => void;
+  onBackToHome?: () => void;
   hasPrevLesson?: boolean;
   hasNextLesson?: boolean;
   onPrevLesson?: () => void;
@@ -62,7 +66,7 @@ const STAGE_BADGE_META: Record<
   },
 };
 
-function getCompactConnection(
+export function getCompactConnection(
   bleStatus: MidiAdapterStatus,
   usbStatus: MidiAdapterStatus,
 ): { label: string; dotClass: string; mode: 'ble' | 'usb' | 'virtual' } {
@@ -87,12 +91,21 @@ function getCompactConnection(
   };
 }
 
+const VIEW_MODES: Array<{ mode: VisualMode; label: string; testId: string }> = [
+  { mode: 'grid', label: 'Izgara', testId: 'topbar-mode-grid' },
+  { mode: 'staff', label: 'Nota', testId: 'topbar-mode-staff' },
+  { mode: 'waterfall', label: 'Şelale', testId: 'topbar-mode-waterfall' },
+];
+
 export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
   activeLesson,
   snapshot,
   guidedStage,
   bleStatus,
   usbStatus,
+  visualMode = 'grid',
+  onVisualModeChange,
+  onBackToHome,
   hasPrevLesson = false,
   hasNextLesson = false,
   onPrevLesson,
@@ -128,19 +141,32 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
       </div>
 
       {/* Single Slim Row (h-10) */}
-      <div className="h-10 flex items-center justify-between gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
-        {/* Left: Pause/Menu, Active Lesson Title, Stage Pill */}
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="h-10 flex items-center justify-between gap-1.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+        {/* Left: Back to Home, Pause/Menu, Active Lesson Title, Stage Pill */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          {onBackToHome && (
+            <button
+              type="button"
+              data-testid="back-to-home-btn"
+              onClick={onBackToHome}
+              aria-label="Ana Ekrana Dön"
+              title="Ana Ekrana Dön"
+              className="h-7 w-7 rounded-lg bg-slate-900/90 border border-slate-700/80 hover:border-cyan-400/70 text-slate-200 flex items-center justify-center text-xs font-bold transition cursor-pointer shrink-0"
+            >
+              ←
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="pause-menu-btn"
             onClick={onOpenPauseMenu}
             aria-label="Duraklat ve Menü"
             title="Duraklat ve Menü"
-            className="h-7 px-2.5 rounded-lg bg-slate-900/90 border border-indigo-400/35 hover:border-cyan-400/70 text-slate-100 flex items-center justify-center gap-1 text-xs font-bold transition cursor-pointer shrink-0"
+            className="h-7 w-7 lg:w-auto lg:px-2.5 rounded-lg bg-slate-900/90 border border-indigo-400/35 hover:border-cyan-400/70 text-slate-100 flex items-center justify-center gap-1 text-xs font-bold transition cursor-pointer shrink-0"
           >
-            <Pause className="w-3.5 h-3.5 text-cyan-300" />
-            <span className="sr-only sm:not-sr-only sm:inline text-[11px] tracking-wide">
+            <Pause className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span className="sr-only lg:not-sr-only lg:inline text-[11px] tracking-wide">
               Menü
             </span>
           </button>
@@ -159,7 +185,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             </button>
             <span
               data-testid="topbar-lesson-title"
-              className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[120px] sm:max-w-[185px] lg:max-w-[240px]"
+              className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[104px] sm:max-w-[130px] lg:max-w-[190px]"
               title={activeLesson.title}
             >
               {activeLesson.title}
@@ -179,21 +205,21 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
 
           <span
             data-testid="guided-stage-pill"
-            className={`px-2 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0 ${stageMeta.badgeClass}`}
+            className={`hidden xl:inline-flex px-2 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0 ${stageMeta.badgeClass}`}
           >
             {stageMeta.label}
           </span>
         </div>
 
-        {/* Right: Quick Play/Watch (when free/paused), Analytics, BLE/USB badge, Lesson selector, Accuracy & Combo */}
-        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+        {/* Right: Quick Play/Watch, Direct View Mode Switcher, Analytics, BLE/USB badge, Lesson selector, Accuracy & Combo */}
+        <div className="flex items-center gap-1 lg:gap-1.5 shrink-0">
           {showQuickPlay && (
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 data-testid="topbar-play-btn"
                 onClick={onResumeOrStart}
-                className="h-7 px-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-extrabold flex items-center gap-1 transition cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.35)]"
+                className="h-7 px-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-extrabold flex items-center gap-1 transition cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.35)]"
               >
                 <Play className="w-3 h-3 fill-current" />
                 <span>{snapshot.phase === 'paused' ? 'Devam' : 'Başlat'}</span>
@@ -210,6 +236,34 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
                   <span>İzle</span>
                 </button>
               )}
+            </div>
+          )}
+
+          {onVisualModeChange && (
+            <div
+              role="group"
+              aria-label="Görünüm Modu"
+              className="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-lg p-0.5 shrink-0"
+            >
+              {VIEW_MODES.map(({ mode, label, testId }) => {
+                const isActive = visualMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-testid={testId}
+                    aria-pressed={isActive}
+                    onClick={() => onVisualModeChange(mode)}
+                    className={`h-6 px-1.5 rounded-md text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60 shadow-[0_0_8px_rgba(34,211,238,0.25)]'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           )}
 

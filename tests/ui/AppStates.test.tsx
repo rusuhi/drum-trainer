@@ -233,7 +233,7 @@ describe('App completion summary gating and v2 guided states', () => {
     mockUseDrumTrainer.mockReturnValue(
       buildTrainerState({ phase: 'completed', isDemo: true, guidedStage: 'free' }),
     );
-    render(<App />);
+    render(<App initialScreen="practice" />);
     expect(screen.queryByTestId('session-summary-modal')).not.toBeInTheDocument();
   });
 
@@ -241,7 +241,7 @@ describe('App completion summary gating and v2 guided states', () => {
     mockUseDrumTrainer.mockReturnValue(
       buildTrainerState({ phase: 'completed', isDemo: false, guidedStage: 'free' }),
     );
-    render(<App />);
+    render(<App initialScreen="practice" />);
     expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
   });
 
@@ -249,7 +249,7 @@ describe('App completion summary gating and v2 guided states', () => {
     mockUseDrumTrainer.mockReturnValue(
       buildTrainerState({ phase: 'completed', isDemo: false, guidedStage: 'summary' }),
     );
-    render(<App />);
+    render(<App initialScreen="practice" />);
     expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
   });
 
@@ -260,7 +260,7 @@ describe('App completion summary gating and v2 guided states', () => {
       pauseMenuOpen: true,
     });
     mockUseDrumTrainer.mockReturnValue(state);
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
 
@@ -286,7 +286,7 @@ describe('App completion summary gating and v2 guided states', () => {
       introStepIndex: 2,
     });
     mockUseDrumTrainer.mockReturnValue(state);
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     const continueBtn = screen.getByTestId('intro-continue-btn');
     expect(continueBtn).toBeInTheDocument();
@@ -303,10 +303,31 @@ describe('App completion summary gating and v2 guided states', () => {
       guidedStage: 'free',
     });
     mockUseDrumTrainer.mockReturnValue(state);
-    render(<App />);
+    render(<App initialScreen="practice" />);
 
     expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByTestId('midi-setup-btn'));
+    expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(true);
+  });
+
+  it('closes SessionSummaryModal and PauseMenuModal when returning to HomeScreen via back-to-home-btn', () => {
+    const state = buildTrainerState({
+      phase: 'completed',
+      isDemo: false,
+      guidedStage: 'free',
+      pauseMenuOpen: true,
+    });
+    mockUseDrumTrainer.mockReturnValue(state);
+    render(<App initialScreen="practice" />);
+
+    expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+    expect(state.setPauseMenuOpen).toHaveBeenCalledWith(false);
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('session-summary-modal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pause-menu-modal')).not.toBeInTheDocument();
     expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(true);
   });
 });
