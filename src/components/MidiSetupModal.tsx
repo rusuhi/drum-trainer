@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Activity,
   AlertTriangle,
@@ -80,7 +81,9 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
   const [scanAllDevices, setScanAllDevices] = useState(false);
   const [selectedPortId, setSelectedPortId] = useState<string>('');
 
-  const unsupportedBrowser = !bleStatus.supported || !usbStatus.supported;
+  const isNativeAndroid = Capacitor.isNativePlatform();
+  const unsupportedBrowser =
+    !isNativeAndroid && (!bleStatus.supported || !usbStatus.supported);
   const monitorSlice = useMemo(() => rawMonitor.slice(0, 15), [rawMonitor]);
 
   return (
@@ -117,12 +120,20 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {/* BLE-MIDI */}
           <section className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/70 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Bluetooth className="w-4 h-4 text-cyan-400" />
                 <h3 className="text-sm font-bold text-slate-100">
                   BLE-MIDI (Kablosuz)
                 </h3>
+                {isNativeAndroid && (
+                  <span
+                    data-testid="android-native-ble-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/20 border border-cyan-400/40 text-cyan-200"
+                  >
+                    Android Native BLE-MIDI
+                  </span>
+                )}
               </div>
               <span
                 className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -152,6 +163,16 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
               />
               <span>Tüm Bluetooth Cihazlarını Tara</span>
             </label>
+
+            {isNativeAndroid && (
+              <p
+                data-testid="android-native-ble-hint"
+                className="text-[11px] text-cyan-200/80 bg-cyan-950/30 border border-cyan-500/25 rounded-lg px-2.5 py-1.5"
+              >
+                Yakındaki Cihazlar / Bluetooth iznini onaylayın; Android 12+
+                üzerinde konum servisi gerekmez.
+              </p>
+            )}
 
             {bleStatus.error && (
               <p className="text-xs text-rose-300">{bleStatus.error}</p>

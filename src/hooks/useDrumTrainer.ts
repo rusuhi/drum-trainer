@@ -3,7 +3,7 @@ import { createDrumSynth, type DrumSynth } from '../audio/drumSynth';
 import { createPracticeEngine, type PracticeEngine } from '../engine/practiceEngine';
 import { BUILT_IN_LESSONS } from '../lessons/builtInLessons';
 import { parseSmfToLesson } from '../lessons/smfParser';
-import { createBleMidiAdapter } from '../midi/bleMidiAdapter';
+import { createPlatformBleMidiAdapter } from '../midi/capacitorBleMidiAdapter';
 import { MidiRouter, VOICE_TO_PAD } from '../midi/midiMapper';
 import { createWebMidiAdapter } from '../midi/webMidiAdapter';
 import {
@@ -216,7 +216,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const bleAdapterRef = useRef<MidiAdapter | null>(null);
   if (!bleAdapterRef.current) {
-    bleAdapterRef.current = createBleMidiAdapter();
+    bleAdapterRef.current = createPlatformBleMidiAdapter();
   }
 
   const usbAdapterRef = useRef<
@@ -618,6 +618,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   }, []);
 
   const connectBle = useCallback(async (scanAllDevices?: boolean) => {
+    void synthRef.current?.resume();
     await bleAdapterRef.current!.connect({ scanAllDevices });
   }, []);
 
@@ -626,6 +627,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   }, []);
 
   const connectUsb = useCallback(async (portId?: string) => {
+    void synthRef.current?.resume();
     const usb = usbAdapterRef.current!;
     await usb.connect({ portId });
     if (usb.isSupported()) {

@@ -1,15 +1,20 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
+import { BleClient } from '@capacitor-community/bluetooth-le';
 import { useDrumTrainer } from '../../src/hooks/useDrumTrainer';
 import { useWakeLock } from '../../src/hooks/useWakeLock';
 
-function installMockAudioContext() {
+const mockAudioResume = vi.fn().mockResolvedValue(undefined);
+
+function installMockAudioContext(initialState: AudioContextState = 'running') {
+  mockAudioResume.mockClear();
   class MockAudioContext {
     currentTime = 0;
     sampleRate = 44100;
-    state: AudioContextState = 'running';
+    state: AudioContextState = initialState;
     destination = {} as AudioDestinationNode;
-    resume = vi.fn().mockResolvedValue(undefined);
+    resume = mockAudioResume;
     close = vi.fn().mockResolvedValue(undefined);
     createGain = vi.fn(() => ({
       gain: {
@@ -249,6 +254,42 @@ describe('useDrumTrainer', () => {
 
     expect(result.current.midiConfig.noteToVoice[77]).toBe('snare');
     expect(result.current.learningVoice).toBeNull();
+
+    unmount();
+  });
+
+  it('calls synth.resume() synchronously at the top of connectBle before awaiting BLE connection', async () => {
+    installMockAudioContext('suspended');
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+
+    let resolveInit!: () => void;
+    const initPromise = new Promise<void>((res) => {
+      resolveInit = res;
+    });
+    vi.spyOn(BleClient, 'initialize').mockReturnValue(initPromise);
+    vi.spyOn(BleClient, 'requestDevice').mockResolvedValue({
+      deviceId: 'ble-1',
+      name: 'Carlsbro CSD15',
+    });
+    vi.spyOn(BleClient, 'connect').mockResolvedValue(undefined);
+    vi.spyOn(BleClient, 'startNotifications').mockResolvedValue(undefined);
+    vi.spyOn(BleClient, 'stopNotifications').mockResolvedValue(undefined);
+    vi.spyOn(BleClient, 'disconnect').mockResolvedValue(undefined);
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    let pendingConnect!: Promise<void>;
+    act(() => {
+      pendingConnect = result.current.connectBle();
+    });
+
+    // AudioContext.resume() must have been invoked synchronously before BleClient.initialize resolves
+    expect(mockAudioResume).toHaveBeenCalledTimes(1);
+
+    resolveInit();
+    await act(async () => {
+      await pendingConnect;
+    });
 
     unmount();
   });

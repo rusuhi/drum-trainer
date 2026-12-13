@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CSD15 Drum Trainer</string>
+    <string name="title_activity_main">CSD15 Drum Trainer</string>
+    <string name="package_name">com.drums.csd15trainer</string>
+    <string name="custom_url_scheme">com.drums.csd15trainer</string>
+</resources>

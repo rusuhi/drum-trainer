@@ -24,3 +24,11 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+## Android APK Oluşturma (Bulut Derleme)
+
+Yerel Android SDK kurulumuna gerek kalmadan GitHub Actions üzerinden kurulum dosyası (`.apk`) üretebilirsiniz:
+
+1. Değişiklikleri `main`, `master` veya `rc/**` dalına gönderin (`git push`) ya da GitHub deposunda **Actions → Build Android APK → Run workflow** adımını tetikleyin.
+2. İş akışı tamamlandığında **Artifacts** bölümünden `CSD15-Drum-Trainer-APK` paketini indirin ve içindeki `app-debug.apk` dosyasını Android cihazınıza yükleyin.
+3. Yerel web değişikliklerini Android projesine eşitlemek için `npm run cap:sync` komutunu kullanabilirsiniz.

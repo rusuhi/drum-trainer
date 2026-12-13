@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Capacitor } from '@capacitor/core';
 import { App } from '../../src/App';
 import { MidiSetupModal } from '../../src/components/MidiSetupModal';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
@@ -344,5 +345,52 @@ describe('CSD15 Drum Trainer UI', () => {
     await Promise.resolve();
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
+  });
+
+  it('hides unsupported browser banner and shows Android Native BLE-MIDI badge on native Capacitor platform', () => {
+    const nativeSpy = vi
+      .spyOn(Capacitor, 'isNativePlatform')
+      .mockReturnValue(true);
+
+    render(
+      <MidiSetupModal
+        open={true}
+        onClose={vi.fn()}
+        midiConfig={createDefaultMidiConfig()}
+        bleStatus={{
+          kind: 'ble',
+          state: 'disconnected',
+          deviceName: null,
+          error: null,
+          supported: true,
+        }}
+        usbStatus={{
+          kind: 'usb',
+          state: 'disconnected',
+          deviceName: null,
+          error: null,
+          supported: false,
+        }}
+        usbPorts={[]}
+        rawMonitor={[]}
+        learningVoice={null}
+        onConnectBle={vi.fn().mockResolvedValue(undefined)}
+        onDisconnectBle={vi.fn().mockResolvedValue(undefined)}
+        onConnectUsb={vi.fn().mockResolvedValue(undefined)}
+        onDisconnectUsb={vi.fn().mockResolvedValue(undefined)}
+        onStartMidiLearn={vi.fn()}
+        onCancelMidiLearn={vi.fn()}
+        onUpdateConfig={vi.fn()}
+        onResetDefaults={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('midi-unsupported-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('android-native-ble-badge')).toHaveTextContent(
+      'Android Native BLE-MIDI',
+    );
+    expect(screen.getByTestId('android-native-ble-hint')).toBeInTheDocument();
+
+    nativeSpy.mockRestore();
   });
 });
