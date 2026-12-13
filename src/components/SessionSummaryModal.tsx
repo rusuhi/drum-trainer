@@ -43,6 +43,12 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
     { label: 'Kaçtı', count: stats.counts.miss, color: 'text-rose-300 bg-rose-500/15 border-rose-400/40' },
   ];
 
+  const totalJudged =
+    stats.counts.perfect +
+    stats.counts.good +
+    stats.counts.early +
+    stats.counts.late +
+    stats.counts.miss;
   const activePads = PAD_IDS.filter((padId) => stats.perPad[padId]?.total > 0);
 
   return (
@@ -60,7 +66,7 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-cyan-500/40 flex flex-col items-center">
             <Target className="w-5 h-5 text-cyan-400 mb-1" />
             <span className="text-2xl font-black text-white tabular-nums">
-              %{stats.accuracy}
+              {totalJudged === 0 ? '—' : `%${stats.accuracy}`}
             </span>
             <span className="text-[11px] text-slate-400">Doğruluk</span>
           </div>

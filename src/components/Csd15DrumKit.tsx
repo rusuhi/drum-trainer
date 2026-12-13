@@ -281,19 +281,20 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
 
               {/* Wait Mode Guide Pulse */}
               {isGuide && (
-                <ellipse
-                  cx={geom.cx}
-                  cy={geom.cy}
-                  rx={geom.rx + 10}
-                  ry={geom.ry + 8}
-                  transform={transform}
-                  fill="none"
-                  stroke={meta.color}
-                  strokeWidth={3.5}
-                  strokeDasharray="10 6"
-                  className="guide-pulse-svg"
-                  filter="url(#kit-pad-glow)"
-                />
+                <g transform={transform}>
+                  <ellipse
+                    cx={geom.cx}
+                    cy={geom.cy}
+                    rx={geom.rx + 10}
+                    ry={geom.ry + 8}
+                    fill="none"
+                    stroke={meta.color}
+                    strokeWidth={3.5}
+                    strokeDasharray="10 6"
+                    className="guide-pulse-svg"
+                    filter="url(#kit-pad-glow)"
+                  />
+                </g>
               )}
 
               {/* Kick Pedal Interactive Box */}

@@ -65,12 +65,12 @@ function createEmptyPerPad(): Record<KitPadId, { hit: number; total: number }> {
   return perPad;
 }
 
-function createEmptyStats(): PracticeStats {
+function createEmptyStats(initialAccuracy = 100): PracticeStats {
   return {
     score: 0,
     combo: 0,
     maxCombo: 0,
-    accuracy: 100,
+    accuracy: initialAccuracy,
     counts: {
       perfect: 0,
       good: 0,
@@ -83,10 +83,17 @@ function createEmptyStats(): PracticeStats {
   };
 }
 
-function computeAccuracy(counts: Record<TimingGrade, number>): number {
+function computeAccuracy(
+  counts: Record<TimingGrade, number>,
+  phase: PracticeSnapshot['phase'],
+  isDemo: boolean,
+): number {
+  if (isDemo) return 0;
   const totalJudged =
     counts.perfect + counts.good + counts.early + counts.late + counts.miss;
-  if (totalJudged === 0) return 100;
+  if (totalJudged === 0) {
+    return phase === 'completed' ? 0 : 100;
+  }
   const weighted =
     counts.perfect * 1.0 +
     counts.good * 0.75 +
@@ -201,7 +208,7 @@ export function createPracticeEngine(
     demoTriggeredIds = new Set<string>();
     lastEvaluation = null;
     lastCoachTip = null;
-    stats = createEmptyStats();
+    stats = createEmptyStats(keepDemo ? 0 : 100);
     isDemo = keepDemo;
   };
 
@@ -231,7 +238,7 @@ export function createPracticeEngine(
       stats.score += Math.round(basePoints * multiplier);
     }
 
-    stats.accuracy = computeAccuracy(stats.counts);
+    stats.accuracy = computeAccuracy(stats.counts, phase, isDemo);
 
     const evaluation: HitEvaluation = {
       noteId: note.id,
@@ -554,6 +561,7 @@ export function createPracticeEngine(
         anchorBeat = totalBeats;
         anchorTimeMs = nowMs;
         phase = 'completed';
+        stats.accuracy = computeAccuracy(stats.counts, phase, isDemo);
         waitingNoteIds = [];
         waitingPadIds = [];
         return getSnapshot();
@@ -595,7 +603,7 @@ export function createPracticeEngine(
           const grade =
             Math.abs(rawDelta) <= MAX_TIMING_WINDOW_MS
               ? gradeFromDeltaMs(rawDelta)
-              : 'good';
+              : 'late';
           const evaluation = applyJudgment(exactMatch, grade, rawDelta);
           waitingNoteIds = waitingNoteIds.filter((id) => id !== exactMatch.id);
           refreshWaitingState();
@@ -619,7 +627,7 @@ export function createPracticeEngine(
             const grade =
               Math.abs(rawDelta) <= MAX_TIMING_WINDOW_MS
                 ? gradeFromDeltaMs(rawDelta)
-                : 'good';
+                : 'late';
             const evaluation = applyJudgment(oppositeHiHat, grade, rawDelta, tip);
             waitingNoteIds = waitingNoteIds.filter((id) => id !== oppositeHiHat.id);
             refreshWaitingState();
@@ -634,15 +642,8 @@ export function createPracticeEngine(
 
           stats.extraHits += 1;
           lastCoachTip = tip ?? null;
-          const coachEval: HitEvaluation = {
-            noteId: oppositeHiHat.id,
-            voice: hit.voice,
-            grade: 'miss',
-            deltaMs: Math.round(effectiveHitMs - waitEnteredMs),
-            ...(tip ? { hiHatCoaching: tip } : {}),
-          };
-          lastEvaluation = coachEval;
-          return coachEval;
+          lastEvaluation = null;
+          return null;
         }
 
         // 3. Unmatched extra hit while waiting
@@ -652,6 +653,8 @@ export function createPracticeEngine(
 
       // Active playing or late count-in window
       const { minBeat, maxBeat } = getActiveBeatBounds();
+      const effectiveAnchorBeat =
+        phase === 'count_in' ? anchorBeat + minBeat : anchorBeat;
       let bestExact: { note: LessonNote; deltaMs: number; absDelta: number } | null =
         null;
       let bestOppositeHiHat: {
@@ -664,7 +667,8 @@ export function createPracticeEngine(
         if (note.beat < minBeat || note.beat >= maxBeat) continue;
         if (judgedNoteGrades[note.id] !== undefined) continue;
 
-        const noteTargetMs = anchorTimeMs + (note.beat - anchorBeat) * beatMs;
+        const noteTargetMs =
+          anchorTimeMs + (note.beat - effectiveAnchorBeat) * beatMs;
         const deltaMs = effectiveHitMs - noteTargetMs;
         const absDelta = Math.abs(deltaMs);
 
@@ -700,15 +704,8 @@ export function createPracticeEngine(
 
         stats.extraHits += 1;
         lastCoachTip = tip ?? null;
-        const coachEval: HitEvaluation = {
-          noteId: bestOppositeHiHat.note.id,
-          voice: hit.voice,
-          grade: 'miss',
-          deltaMs: Math.round(bestOppositeHiHat.deltaMs),
-          ...(tip ? { hiHatCoaching: tip } : {}),
-        };
-        lastEvaluation = coachEval;
-        return coachEval;
+        lastEvaluation = null;
+        return null;
       }
 
       stats.extraHits += 1;

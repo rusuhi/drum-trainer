@@ -86,6 +86,29 @@ describe('smfParser', () => {
     ]);
   });
 
+  it('defaults to 120 BPM when Set Tempo meta event is absent and scales 6/8 BPM accurately', () => {
+    // No 0xFF 0x51 Set Tempo => SMF spec default 120 quarter-BPM
+    // 6/8 time signature (num=6, den=2^3=8) => beatScale = 8/4 = 2 => scaled bpm = 240
+    // 480 TPQN => 240 ticks = 1 eighth-note beat; 480 ticks = 2 eighth-note beats
+    const track68 = [
+      0x00, 0xff, 0x58, 0x04, 0x06, 0x03, 0x18, 0x08, // 6/8 time signature
+      0x00, 0x99, 36, 110, // beat 0: Kick
+      0x81, 0x70, 0x99, 42, 95, // +240 ticks (beat 1): Closed HH
+      0x81, 0x70, 0x99, 38, 105, // +240 ticks (beat 2): Snare
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+
+    const lesson = parseSmfToLesson(makeSmfBuffer(0, 480, [track68]), 'CompoundSixEight.mid');
+    expect(lesson.beatsPerMeasure).toBe(6);
+    expect(lesson.beatUnit).toBe(8);
+    expect(lesson.bpm).toBe(240);
+    expect(lesson.notes.map((n) => [n.beat, n.voice])).toEqual([
+      [0, 'kick'],
+      [1, 'hihat_closed'],
+      [2, 'snare'],
+    ]);
+  });
+
   it('throws Turkish SmfParseError when no Channel 10 drum notes exist', () => {
     const nonDrumTrack = [
       0x00, 0x90, 60, 100,

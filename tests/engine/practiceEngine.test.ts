@@ -173,10 +173,11 @@ describe('practiceEngine', () => {
     strictEngine.start(0);
     strictEngine.tick(4000); // beat 0 = 4000ms
 
-    // Hit closed when open expected -> coaching tip, note NOT consumed
+    // Hit closed when open expected -> coaching tip, returns null, note NOT consumed
     const wrong1 = strictEngine.registerHit(makeHit('hihat_closed', 4010));
-    expect(wrong1?.hiHatCoaching).toBe("Hi-Hat'i Aç (Open)");
+    expect(wrong1).toBeNull();
     expect(strictEngine.getSnapshot().judgedNoteGrades['open-1']).toBeUndefined();
+    expect(strictEngine.getSnapshot().lastEvaluation).toBeNull();
     expect(strictEngine.getSnapshot().lastCoachTip).toBe("Hi-Hat'i Aç (Open)");
 
     // Now hit open properly -> note consumed as perfect
@@ -184,11 +185,13 @@ describe('practiceEngine', () => {
     expect(right1?.grade).toBe('perfect');
     expect(strictEngine.getSnapshot().judgedNoteGrades['open-1']).toBe('perfect');
 
-    // Beat 1 (5000ms): hit open when closed expected -> coaching tip, not consumed
+    // Beat 1 (5000ms): hit open when closed expected -> coaching tip, returns null, not consumed
     strictEngine.tick(5000);
     const wrong2 = strictEngine.registerHit(makeHit('hihat_open', 5010));
-    expect(wrong2?.hiHatCoaching).toBe('Pedala Bas (Closed)');
+    expect(wrong2).toBeNull();
     expect(strictEngine.getSnapshot().judgedNoteGrades['closed-1']).toBeUndefined();
+    expect(strictEngine.getSnapshot().lastEvaluation).toBeNull();
+    expect(strictEngine.getSnapshot().lastCoachTip).toBe('Pedala Bas (Closed)');
 
     // Relaxed mode: relaxedHiHatScoring = true
     const relaxedEngine = createPracticeEngine(makeLesson(notes, { totalMeasures: 1 }), {
@@ -221,26 +224,29 @@ describe('practiceEngine', () => {
 
     engine.start(0);
     // Count-in ends at 4000ms (beat 0). Beat 1.0 is at 5000ms.
-    // Tick past beat 1.0 (e.g. 5200ms) -> pauses at groupBeat 1.0
-    const waitingSnap = engine.tick(5200);
+    // Tick right onto beat 1.0 (5000ms) -> pauses at groupBeat 1.0
+    const waitingSnap = engine.tick(5000);
     expect(waitingSnap.phase).toBe('waiting');
     expect(waitingSnap.currentBeat).toBe(1.0);
     expect(waitingSnap.waitingNoteIds).toEqual(['c1-kick', 'c1-hh']);
     expect(waitingSnap.waitingPadIds).toEqual(['kick', 'hihat']);
 
-    // Even after time passes, Wait Mode stays paused
-    expect(engine.tick(7000).phase).toBe('waiting');
-
-    // Hit first note of chord group -> still waiting for hihat
-    const hitKick = engine.registerHit(makeHit('kick', 7100));
-    expect(hitKick).not.toBeNull();
+    // Hit first note within 45ms of wait entry -> 'perfect' (combo becomes 1)
+    const hitKick = engine.registerHit(makeHit('kick', 5030));
+    expect(hitKick?.grade).toBe('perfect');
+    expect(engine.getSnapshot().stats.combo).toBe(1);
     expect(engine.getSnapshot().phase).toBe('waiting');
     expect(engine.getSnapshot().waitingNoteIds).toEqual(['c1-hh']);
     expect(engine.getSnapshot().waitingPadIds).toEqual(['hihat']);
 
-    // Hit second note of chord group -> resumes playing!
+    // Even after 2 seconds pass, Wait Mode stays paused
+    expect(engine.tick(7000).phase).toBe('waiting');
+
+    // Hit second note >150ms after wait entry -> graded 'late' (40 pts, preserves combo at 1)
     const hitHh = engine.registerHit(makeHit('hihat_closed', 7200));
-    expect(hitHh).not.toBeNull();
+    expect(hitHh?.grade).toBe('late');
+    expect(engine.getSnapshot().stats.combo).toBe(1);
+    expect(engine.getSnapshot().stats.score).toBe(140);
     const resumed = engine.getSnapshot();
     expect(resumed.phase).toBe('playing');
     expect(resumed.waitingNoteIds).toEqual([]);
@@ -325,10 +331,33 @@ describe('practiceEngine', () => {
     expect(demoSpy).toHaveBeenCalledTimes(2);
     expect(demoSpy).toHaveBeenLastCalledWith(notes[1]);
 
-    // Finish song at beat 4 (8000ms)
+    // Finish song at beat 4 (8000ms) -> demo reports 0 accuracy, not 100
     const endSnap = engine.tick(8000);
     expect(endSnap.phase).toBe('completed');
     expect(endSnap.isDemo).toBe(true);
     expect(endSnap.stats.counts.miss).toBe(0);
+    expect(endSnap.stats.accuracy).toBe(0);
+  });
+
+  it('reports 0 accuracy on completion when 0 notes were judged and aligns count-in hits to A-B loop start', () => {
+    // Empty lesson completes with 0% accuracy (not 100%)
+    const emptyEngine = createPracticeEngine(makeLesson([], { totalMeasures: 1 }));
+    emptyEngine.start(0);
+    const doneEmpty = emptyEngine.tick(8000);
+    expect(doneEmpty.phase).toBe('completed');
+    expect(doneEmpty.stats.accuracy).toBe(0);
+
+    // Count-in early hit aligned to A-B loop starting at measure 2 (beat 4)
+    const notes: LessonNote[] = [{ id: 'm2-kick', beat: 4, voice: 'kick' }];
+    const loopEngine = createPracticeEngine(makeLesson(notes, { totalMeasures: 2 }), {
+      waitMode: false,
+    });
+    loopEngine.setLoopRange(2, 2, true);
+    loopEngine.start(0);
+    loopEngine.tick(3970); // 30ms before count-in ends at 4000ms
+
+    const earlyCountInHit = loopEngine.registerHit(makeHit('kick', 3970));
+    expect(earlyCountInHit?.grade).toBe('perfect');
+    expect(earlyCountInHit?.deltaMs).toBe(-30);
   });
 });

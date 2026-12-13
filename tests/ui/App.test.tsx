@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import App from '../../src/App';
+import { App } from '../../src/App';
+import { MidiSetupModal } from '../../src/components/MidiSetupModal';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
+import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import type { PracticeStats } from '../../src/types/drum';
 
 class StubAudioContext {
@@ -251,5 +253,96 @@ describe('CSD15 Drum Trainer UI', () => {
 
     fireEvent.click(screen.getByText('Sonraki Ders'));
     expect(onNextLesson).toHaveBeenCalledTimes(1);
+  });
+
+  it('displays "—" in SessionSummaryModal when 0 notes were judged', () => {
+    const emptyStats: PracticeStats = {
+      score: 0,
+      combo: 0,
+      maxCombo: 0,
+      accuracy: 100,
+      counts: {
+        perfect: 0,
+        good: 0,
+        early: 0,
+        late: 0,
+        miss: 0,
+      },
+      extraHits: 0,
+      perPad: {
+        hihat: { hit: 0, total: 0 },
+        hihat_pedal: { hit: 0, total: 0 },
+        crash: { hit: 0, total: 0 },
+        snare: { hit: 0, total: 0 },
+        tom1: { hit: 0, total: 0 },
+        kick: { hit: 0, total: 0 },
+        tom2: { hit: 0, total: 0 },
+        tom3: { hit: 0, total: 0 },
+        ride: { hit: 0, total: 0 },
+      },
+    };
+
+    render(
+      <SessionSummaryModal
+        open={true}
+        onClose={vi.fn()}
+        lesson={BUILT_IN_LESSONS[0]}
+        stats={emptyStats}
+        hasNextLesson={false}
+        onReplay={vi.fn()}
+        onNextLesson={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('%100')).not.toBeInTheDocument();
+  });
+
+  it('handles rejected connectBle promise in MidiSetupModal without unhandled rejection', async () => {
+    const onConnectBle = vi
+      .fn()
+      .mockRejectedValue(new Error('Kullanıcı seçimi iptal etti'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    render(
+      <MidiSetupModal
+        open={true}
+        onClose={vi.fn()}
+        midiConfig={createDefaultMidiConfig()}
+        bleStatus={{
+          kind: 'ble',
+          state: 'disconnected',
+          deviceName: null,
+          error: null,
+          supported: true,
+        }}
+        usbStatus={{
+          kind: 'usb',
+          state: 'disconnected',
+          deviceName: null,
+          error: null,
+          supported: true,
+        }}
+        usbPorts={[]}
+        rawMonitor={[]}
+        learningVoice={null}
+        onConnectBle={onConnectBle}
+        onDisconnectBle={vi.fn().mockResolvedValue(undefined)}
+        onConnectUsb={vi.fn().mockResolvedValue(undefined)}
+        onDisconnectUsb={vi.fn().mockResolvedValue(undefined)}
+        onStartMidiLearn={vi.fn()}
+        onCancelMidiLearn={vi.fn()}
+        onUpdateConfig={vi.fn()}
+        onResetDefaults={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('BLE-MIDI Bağlan'));
+    expect(onConnectBle).toHaveBeenCalledTimes(1);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });

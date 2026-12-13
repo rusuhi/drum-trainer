@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import {
   STORAGE_KEYS,
@@ -40,6 +40,10 @@ function makeStats(overrides?: Partial<PracticeStats>): PracticeStats {
 describe('persistence', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('roundtrips MidiMappingConfig and falls back safely on corrupt JSON', () => {
@@ -151,5 +155,52 @@ describe('persistence', () => {
 
     localStorage.setItem(STORAGE_KEYS.PREFS, '{');
     expect(loadUserPreferences().visualMode).toBe('waterfall');
+  });
+
+  it('propagates quota errors from saveImportedLesson and rejects lessons with invalid note voices or beats', () => {
+    const imported: Lesson = {
+      id: 'smf-quota-test',
+      title: 'Quota Test',
+      description: 'Test',
+      category: 'İçe Aktarılan',
+      difficulty: 2,
+      bpm: 100,
+      beatsPerMeasure: 4,
+      beatUnit: 4,
+      totalMeasures: 1,
+      notes: [{ id: 'n1', beat: 0, voice: 'kick' }],
+    };
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+
+    expect(() => saveImportedLesson(imported)).toThrow(
+      'Tarayıcı depolama alanı dolu olduğu için ders kaydedilemedi.',
+    );
+
+    vi.restoreAllMocks();
+
+    // Stored lesson with unknown voice or negative beat is rejected on load
+    localStorage.setItem(
+      STORAGE_KEYS.IMPORTED_LESSONS,
+      JSON.stringify([
+        {
+          ...imported,
+          id: 'bad-voice-lesson',
+          notes: [{ id: 'bad1', beat: 0, voice: 'laser_cannon' }],
+        },
+        {
+          ...imported,
+          id: 'bad-beat-lesson',
+          notes: [{ id: 'bad2', beat: -1, voice: 'kick' }],
+        },
+        imported,
+      ]),
+    );
+
+    const loaded = loadImportedLessons();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].id).toBe('smf-quota-test');
   });
 });

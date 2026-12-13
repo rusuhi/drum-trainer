@@ -337,8 +337,12 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       prevPhase !== 'completed' &&
       !nextSnap.isDemo
     ) {
-      const updated = saveLessonRecord(nextSnap.stats, activeLessonRef.current.id);
-      setRecords(updated);
+      try {
+        const updated = saveLessonRecord(nextSnap.stats, activeLessonRef.current.id);
+        setRecords(updated);
+      } catch (err) {
+        console.warn('Ders kaydı saklanamadı:', err);
+      }
     }
   }, []);
 

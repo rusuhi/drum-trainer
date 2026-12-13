@@ -55,18 +55,16 @@
 
 @keyframes guidePulseRing {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.97);
+    opacity: 0.4;
+    stroke-width: 2.8px;
   }
   50% {
     opacity: 1;
-    transform: scale(1.05);
+    stroke-width: 5px;
   }
 }
 
 .guide-pulse-svg {
-  transform-box: fill-box;
-  transform-origin: center;
   animation: guidePulseRing 1s ease-in-out infinite;
 }
 

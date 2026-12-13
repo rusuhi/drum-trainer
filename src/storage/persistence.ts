@@ -1,7 +1,8 @@
-import { createDefaultMidiConfig } from '../midi/midiMapper';
+import { createDefaultMidiConfig, VOICE_TO_PAD } from '../midi/midiMapper';
 import type {
   DrumVoice,
   Lesson,
+  LessonNote,
   LessonRecord,
   MidiMappingConfig,
   PracticeStats,
@@ -62,13 +63,16 @@ function readJson(key: string): unknown | null {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: string, value: unknown, errorMessage?: string): void {
   const storage = getStorage();
   if (!storage) return;
   try {
     storage.setItem(key, JSON.stringify(value));
   } catch (err) {
     console.warn(`localStorage yazma hatası (${key}):`, err);
+    throw new Error(
+      errorMessage ?? 'Tarayıcı depolama alanına yazılamadı.',
+    );
   }
 }
 
@@ -204,6 +208,19 @@ export function saveLessonRecord(
   return records;
 }
 
+function isValidLessonNote(note: unknown): note is LessonNote {
+  if (!isPlainObject(note)) return false;
+  return (
+    typeof note.id === 'string' &&
+    note.id.length > 0 &&
+    typeof note.beat === 'number' &&
+    Number.isFinite(note.beat) &&
+    note.beat >= 0 &&
+    typeof note.voice === 'string' &&
+    Object.prototype.hasOwnProperty.call(VOICE_TO_PAD, note.voice)
+  );
+}
+
 function isValidLesson(value: unknown): value is Lesson {
   if (!isPlainObject(value)) return false;
   return (
@@ -212,11 +229,15 @@ function isValidLesson(value: unknown): value is Lesson {
     typeof value.title === 'string' &&
     typeof value.bpm === 'number' &&
     Number.isFinite(value.bpm) &&
+    value.bpm > 0 &&
     typeof value.beatsPerMeasure === 'number' &&
     Number.isFinite(value.beatsPerMeasure) &&
+    value.beatsPerMeasure > 0 &&
     typeof value.totalMeasures === 'number' &&
     Number.isFinite(value.totalMeasures) &&
-    Array.isArray(value.notes)
+    value.totalMeasures > 0 &&
+    Array.isArray(value.notes) &&
+    value.notes.every(isValidLessonNote)
   );
 }
 
@@ -239,14 +260,22 @@ export function saveImportedLesson(lesson: Lesson): Lesson[] {
     idx >= 0
       ? current.map((item, i) => (i === idx ? normalized : item))
       : [...current, normalized];
-  writeJson(STORAGE_KEYS.IMPORTED_LESSONS, next);
+  writeJson(
+    STORAGE_KEYS.IMPORTED_LESSONS,
+    next,
+    'Tarayıcı depolama alanı dolu olduğu için ders kaydedilemedi.',
+  );
   return next;
 }
 
 export function deleteImportedLesson(lessonId: string): Lesson[] {
   const current = loadImportedLessons();
   const next = current.filter((item) => item.id !== lessonId);
-  writeJson(STORAGE_KEYS.IMPORTED_LESSONS, next);
+  writeJson(
+    STORAGE_KEYS.IMPORTED_LESSONS,
+    next,
+    'İçe aktarılan ders depolama alanından silinemedi.',
+  );
   return next;
 }
 

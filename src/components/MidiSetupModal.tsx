@@ -161,7 +161,11 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
               {bleStatus.state === 'connected' ? (
                 <button
                   type="button"
-                  onClick={() => void onDisconnectBle()}
+                  onClick={() => {
+                    void onDisconnectBle().catch((err: unknown) => {
+                      console.warn('BLE bağlantısı kesilemedi:', err);
+                    });
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold hover:bg-rose-500/30 transition cursor-pointer"
                 >
                   Bağlantıyı Kes
@@ -170,7 +174,11 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                 <button
                   type="button"
                   disabled={!bleStatus.supported || bleStatus.state === 'connecting'}
-                  onClick={() => void onConnectBle(scanAllDevices)}
+                  onClick={() => {
+                    void onConnectBle(scanAllDevices).catch((err: unknown) => {
+                      console.warn('BLE bağlantısı başlatılamadı:', err);
+                    });
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 text-xs font-bold transition cursor-pointer"
                 >
                   BLE-MIDI Bağlan
@@ -228,7 +236,11 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
               {usbStatus.state === 'connected' ? (
                 <button
                   type="button"
-                  onClick={() => void onDisconnectUsb()}
+                  onClick={() => {
+                    void onDisconnectUsb().catch((err: unknown) => {
+                      console.warn('USB bağlantısı kesilemedi:', err);
+                    });
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold hover:bg-rose-500/30 transition cursor-pointer"
                 >
                   USB Bağlantısını Kes
@@ -237,7 +249,13 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                 <button
                   type="button"
                   disabled={!usbStatus.supported}
-                  onClick={() => void onConnectUsb(selectedPortId || undefined)}
+                  onClick={() => {
+                    void onConnectUsb(selectedPortId || undefined).catch(
+                      (err: unknown) => {
+                        console.warn('USB bağlantısı başlatılamadı:', err);
+                      },
+                    );
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 text-xs font-bold transition cursor-pointer"
                 >
                   USB Bağlan

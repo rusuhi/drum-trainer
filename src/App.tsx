@@ -200,7 +200,7 @@ export const App: React.FC = () => {
       />
 
       <SessionSummaryModal
-        open={snapshot.phase === 'completed' && !summaryDismissed}
+        open={snapshot.phase === 'completed' && !snapshot.isDemo && !summaryDismissed}
         onClose={() => setSummaryDismissed(true)}
         lesson={activeLesson}
         stats={snapshot.stats}

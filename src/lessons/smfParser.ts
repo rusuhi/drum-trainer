@@ -211,7 +211,7 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
         if (metaType === 0x51 && metaData.length >= 3 && bpm === null) {
           const micros = (metaData[0] << 16) | (metaData[1] << 8) | metaData[2];
           if (micros > 0) {
-            bpm = Math.max(40, Math.min(240, Math.round(60_000_000 / micros)));
+            bpm = Math.max(1, Math.round(60_000_000 / micros));
           }
         } else if (metaType === 0x58 && metaData.length >= 2 && !hasTimeSig) {
           const num = metaData[0];
@@ -297,6 +297,8 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
     1,
     Math.ceil((maxBeat + 0.001) / beatsPerMeasure),
   );
+  const quarterBpm = bpm ?? 120;
+  const scaledBpm = Math.max(1, Math.round(quarterBpm * beatScale));
   const title = cleanLessonTitle(fileName);
 
   return {
@@ -305,7 +307,7 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
     description: `MIDI dosyasından içe aktarıldı (${notes.length} nota, ${beatsPerMeasure}/${beatUnit}).`,
     category: 'İçe Aktarılan',
     difficulty: 2,
-    bpm: bpm ?? 100,
+    bpm: scaledBpm,
     beatsPerMeasure,
     beatUnit,
     totalMeasures,
