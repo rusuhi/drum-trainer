@@ -221,12 +221,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const activeUnitIndexRef = useRef(activeUnitIndex);
   activeUnitIndexRef.current = activeUnitIndex;
   const scrollTargetRef = useRef<number | null>(null);
+  const scrollUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const isMountedRef = useRef(true);
+
+  const releaseScrollLock = () => {
+    scrollTargetRef.current = null;
+    if (scrollUnlockTimerRef.current !== null) {
+      clearTimeout(scrollUnlockTimerRef.current);
+      scrollUnlockTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (scrollUnlockTimerRef.current !== null) {
+        clearTimeout(scrollUnlockTimerRef.current);
+        scrollUnlockTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -236,7 +251,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (!el || el.clientWidth <= 0) return;
     const stepWidth = getCarouselStepWidth(el);
     if (stepWidth <= 0) return;
-    scrollTargetRef.current = null;
+    releaseScrollLock();
     el.scrollLeft = activeUnitIndexRef.current * stepWidth;
   }, [activeTab]);
 
@@ -282,18 +297,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const navigateToUnit = (nextIndex: number) => {
     const clamped = Math.max(0, Math.min(units.length - 1, nextIndex));
     setActiveUnitIndex(clamped);
+    releaseScrollLock();
     const el = carouselRef.current;
     if (el && el.clientWidth > 0) {
       const stepWidth = getCarouselStepWidth(el);
       const targetLeft = clamped * stepWidth;
       if (typeof el.scrollTo === 'function') {
-        scrollTargetRef.current = targetLeft;
-        el.scrollTo({
-          left: targetLeft,
-          behavior: 'smooth',
-        });
+        if (Math.abs(el.scrollLeft - targetLeft) >= 4) {
+          scrollTargetRef.current = targetLeft;
+          scrollUnlockTimerRef.current = setTimeout(() => {
+            scrollTargetRef.current = null;
+            scrollUnlockTimerRef.current = null;
+          }, 600);
+          el.scrollTo({
+            left: targetLeft,
+            behavior: 'smooth',
+          });
+        }
       } else {
-        scrollTargetRef.current = null;
         el.scrollLeft = targetLeft;
       }
     }
@@ -304,7 +325,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (!el || el.clientWidth <= 0) return;
     if (scrollTargetRef.current !== null) {
       if (Math.abs(el.scrollLeft - scrollTargetRef.current) < 4) {
-        scrollTargetRef.current = null;
+        releaseScrollLock();
       }
       return;
     }
@@ -448,15 +469,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div
             ref={carouselRef}
             onScroll={handleCarouselScroll}
-            onPointerDown={() => {
-              scrollTargetRef.current = null;
-            }}
-            onTouchStart={() => {
-              scrollTargetRef.current = null;
-            }}
-            onWheel={() => {
-              scrollTargetRef.current = null;
-            }}
+            onPointerDown={releaseScrollLock}
+            onTouchStart={releaseScrollLock}
+            onWheel={releaseScrollLock}
             data-testid="home-unit-carousel"
             className="flex items-center overflow-x-auto snap-x snap-mandatory px-[7%] gap-3 studio-scroll"
           >

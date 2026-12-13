@@ -1312,4 +1312,37 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(labelSpan.className).toContain('truncate');
     expect(labelSpan.className).toContain('max-w-[125px]');
   });
+
+  it('does not lock manual carousel scrolling after clicking the active unit indicator dot', () => {
+    const clientWidthSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset?.testid === 'home-unit-carousel' ? 844 : 0;
+      });
+
+    try {
+      render(<App />);
+      const carousel = screen.getByTestId('home-unit-carousel');
+      carousel.scrollTo = vi.fn();
+
+      // Click already-active Unit 1 indicator dot while scrollLeft === 0
+      fireEvent.click(screen.getByLabelText('Ünite 1 — İlk Nabız'));
+      expect(screen.getByTestId('unit-card-unit-1')).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+
+      // Manually scroll carousel to Unit 3
+      const stepWidth = 844 * 0.86 + 12;
+      carousel.scrollLeft = 2 * stepWidth;
+      fireEvent.scroll(carousel);
+
+      expect(screen.getByTestId('unit-card-unit-3')).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+    } finally {
+      clientWidthSpy.mockRestore();
+    }
+  });
 });
