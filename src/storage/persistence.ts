@@ -1,10 +1,15 @@
 import { createDefaultMidiConfig, VOICE_TO_PAD } from '../midi/midiMapper';
 import type {
   DrumVoice,
+  GapClickMode,
+  KitPadId,
   Lesson,
   LessonNote,
   LessonRecord,
   MidiMappingConfig,
+  NoteDynamic,
+  PadAnalytics,
+  PracticeAnalytics,
   PracticeStats,
   UserPreferences,
   VisualMode,
@@ -15,7 +20,22 @@ export const STORAGE_KEYS = {
   RECORDS: 'csd15_records_v1',
   IMPORTED_LESSONS: 'csd15_imported_lessons_v1',
   PREFS: 'csd15_prefs_v1',
+  ANALYTICS: 'csd15_analytics_v1',
 } as const;
+
+const ALL_PADS: KitPadId[] = [
+  'hihat',
+  'hihat_pedal',
+  'crash',
+  'snare',
+  'tom1',
+  'kick',
+  'tom2',
+  'tom3',
+  'ride',
+];
+
+const VALID_DYNAMICS = new Set<NoteDynamic>(['ghost', 'normal', 'accent']);
 
 const VALID_VOICES = new Set<DrumVoice>([
   'hihat_closed',
@@ -93,6 +113,11 @@ export function createDefaultUserPreferences(): UserPreferences {
     volume: 0.85,
     muteUserHitSynthOnMidi: true,
     guidedFlowEnabled: true,
+    autoSpeedUpEnabled: false,
+    gapClickMode: 'off',
+    backingTrackEnabled: false,
+    backingTrackVolume: 0.55,
+    handsFreePauseEnabled: true,
   };
 }
 
@@ -195,6 +220,11 @@ export function loadLessonRecords(): Record<string, LessonRecord> {
         typeof entry.lastPlayedAt === 'string'
           ? entry.lastPlayedAt
           : new Date(0).toISOString(),
+      consecutiveHighAccuracy:
+        typeof entry.consecutiveHighAccuracy === 'number' &&
+        Number.isFinite(entry.consecutiveHighAccuracy)
+          ? Math.max(0, Math.round(entry.consecutiveHighAccuracy))
+          : 0,
     };
   }
   return result;
@@ -206,6 +236,7 @@ export function saveLessonRecord(
 ): Record<string, LessonRecord> {
   const records = loadLessonRecords();
   const prev = records[lessonId];
+  const prevStreak = prev?.consecutiveHighAccuracy ?? 0;
   records[lessonId] = {
     lessonId,
     bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, evalStats.accuracy),
@@ -213,14 +244,35 @@ export function saveLessonRecord(
     bestCombo: Math.max(prev?.bestCombo ?? 0, evalStats.maxCombo),
     playCount: (prev?.playCount ?? 0) + 1,
     lastPlayedAt: new Date().toISOString(),
+    consecutiveHighAccuracy: evalStats.accuracy >= 90 ? prevStreak + 1 : 0,
   };
   writeJson(STORAGE_KEYS.RECORDS, records);
   return records;
 }
 
+export function resetLessonHighAccuracyStreak(
+  lessonId: string,
+): Record<string, LessonRecord> {
+  const records = loadLessonRecords();
+  const prev = records[lessonId];
+  if (prev) {
+    records[lessonId] = {
+      ...prev,
+      consecutiveHighAccuracy: 0,
+    };
+    writeJson(STORAGE_KEYS.RECORDS, records);
+  }
+  return records;
+}
+
 function isValidLessonNote(note: unknown): note is LessonNote {
   if (!isPlainObject(note)) return false;
+  const validDynamic =
+    note.dynamic === undefined ||
+    (typeof note.dynamic === 'string' &&
+      VALID_DYNAMICS.has(note.dynamic as NoteDynamic));
   return (
+    validDynamic &&
     typeof note.id === 'string' &&
     note.id.length > 0 &&
     typeof note.beat === 'number' &&
@@ -298,6 +350,13 @@ export function loadUserPreferences(): UserPreferences {
       ? parsed.visualMode
       : defaults.visualMode;
 
+  const gapClickMode: GapClickMode =
+    parsed.gapClickMode === 'off' ||
+    parsed.gapClickMode === '3+1' ||
+    parsed.gapClickMode === '2+2'
+      ? parsed.gapClickMode
+      : defaults.gapClickMode;
+
   return {
     visualMode,
     tempoScale:
@@ -322,9 +381,191 @@ export function loadUserPreferences(): UserPreferences {
       typeof parsed.guidedFlowEnabled === 'boolean'
         ? parsed.guidedFlowEnabled
         : defaults.guidedFlowEnabled,
+    autoSpeedUpEnabled:
+      typeof parsed.autoSpeedUpEnabled === 'boolean'
+        ? parsed.autoSpeedUpEnabled
+        : defaults.autoSpeedUpEnabled,
+    gapClickMode,
+    backingTrackEnabled:
+      typeof parsed.backingTrackEnabled === 'boolean'
+        ? parsed.backingTrackEnabled
+        : defaults.backingTrackEnabled,
+    backingTrackVolume:
+      typeof parsed.backingTrackVolume === 'number' &&
+      Number.isFinite(parsed.backingTrackVolume)
+        ? clamp(parsed.backingTrackVolume, 0, 1)
+        : defaults.backingTrackVolume,
+    handsFreePauseEnabled:
+      typeof parsed.handsFreePauseEnabled === 'boolean'
+        ? parsed.handsFreePauseEnabled
+        : defaults.handsFreePauseEnabled,
   };
 }
 
 export function saveUserPreferences(prefs: UserPreferences): void {
   writeJson(STORAGE_KEYS.PREFS, prefs);
+}
+
+function createEmptyPerPadAnalytics(): Record<KitPadId, PadAnalytics> {
+  const perPadStats = {} as Record<KitPadId, PadAnalytics>;
+  for (const padId of ALL_PADS) {
+    perPadStats[padId] = { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 };
+  }
+  return perPadStats;
+}
+
+export function createDefaultPracticeAnalytics(): PracticeAnalytics {
+  return {
+    streakDays: 0,
+    lastPracticeDate: null,
+    totalPracticeSeconds: 0,
+    totalSessions: 0,
+    perPadStats: createEmptyPerPadAnalytics(),
+  };
+}
+
+function parseDateDayMs(dateStr: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const ms = Date.UTC(year, month - 1, day);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function loadPracticeAnalytics(): PracticeAnalytics {
+  const defaults = createDefaultPracticeAnalytics();
+  const parsed = readJson(STORAGE_KEYS.ANALYTICS);
+  if (!isPlainObject(parsed)) {
+    return defaults;
+  }
+
+  const perPadStats = createEmptyPerPadAnalytics();
+  if (isPlainObject(parsed.perPadStats)) {
+    for (const padId of ALL_PADS) {
+      const entry = parsed.perPadStats[padId];
+      if (!isPlainObject(entry)) continue;
+      perPadStats[padId] = {
+        hit:
+          typeof entry.hit === 'number' && Number.isFinite(entry.hit)
+            ? Math.max(0, Math.round(entry.hit))
+            : 0,
+        miss:
+          typeof entry.miss === 'number' && Number.isFinite(entry.miss)
+            ? Math.max(0, Math.round(entry.miss))
+            : 0,
+        deltaSumMs:
+          typeof entry.deltaSumMs === 'number' && Number.isFinite(entry.deltaSumMs)
+            ? entry.deltaSumMs
+            : 0,
+        deltaCount:
+          typeof entry.deltaCount === 'number' && Number.isFinite(entry.deltaCount)
+            ? Math.max(0, Math.round(entry.deltaCount))
+            : 0,
+      };
+    }
+  }
+
+  return {
+    streakDays:
+      typeof parsed.streakDays === 'number' && Number.isFinite(parsed.streakDays)
+        ? Math.max(0, Math.round(parsed.streakDays))
+        : 0,
+    lastPracticeDate:
+      typeof parsed.lastPracticeDate === 'string' &&
+      parseDateDayMs(parsed.lastPracticeDate) !== null
+        ? parsed.lastPracticeDate
+        : null,
+    totalPracticeSeconds:
+      typeof parsed.totalPracticeSeconds === 'number' &&
+      Number.isFinite(parsed.totalPracticeSeconds)
+        ? Math.max(0, Math.round(parsed.totalPracticeSeconds))
+        : 0,
+    totalSessions:
+      typeof parsed.totalSessions === 'number' && Number.isFinite(parsed.totalSessions)
+        ? Math.max(0, Math.round(parsed.totalSessions))
+        : 0,
+    perPadStats,
+  };
+}
+
+export function recordPracticeSession(
+  stats: PracticeStats,
+  durationSeconds: number,
+  dateStr?: string,
+): PracticeAnalytics {
+  const prev = loadPracticeAnalytics();
+  const activeDate =
+    dateStr && parseDateDayMs(dateStr) !== null ? dateStr : getTodayDateString();
+
+  let streakDays = prev.streakDays;
+  let lastPracticeDate = prev.lastPracticeDate;
+
+  const currMs = parseDateDayMs(activeDate);
+  const prevMs = prev.lastPracticeDate ? parseDateDayMs(prev.lastPracticeDate) : null;
+
+  if (prevMs === null || currMs === null) {
+    streakDays = 1;
+    lastPracticeDate = activeDate;
+  } else {
+    const dayDiff = Math.round((currMs - prevMs) / 86_400_000);
+    if (dayDiff === 0) {
+      streakDays = Math.max(1, prev.streakDays);
+      lastPracticeDate = activeDate;
+    } else if (dayDiff === 1) {
+      streakDays = prev.streakDays + 1;
+      lastPracticeDate = activeDate;
+    } else if (dayDiff > 1) {
+      streakDays = 1;
+      lastPracticeDate = activeDate;
+    } else {
+      // Out-of-order past date: preserve existing streak & newer lastPracticeDate
+      streakDays = Math.max(1, prev.streakDays);
+    }
+  }
+
+  const perPadStats = createEmptyPerPadAnalytics();
+  for (const padId of ALL_PADS) {
+    const padInput = stats.perPad[padId];
+    const hit = padInput ? Math.max(0, Math.round(padInput.hit)) : 0;
+    const total = padInput ? Math.max(0, Math.round(padInput.total)) : 0;
+    const miss = Math.max(0, total - hit);
+    const deltaSumMs =
+      padInput && Number.isFinite(padInput.deltaSumMs) ? padInput.deltaSumMs : 0;
+    const deltaCount = padInput ? Math.max(0, Math.round(padInput.deltaCount)) : 0;
+
+    perPadStats[padId] = {
+      hit: prev.perPadStats[padId].hit + hit,
+      miss: prev.perPadStats[padId].miss + miss,
+      deltaSumMs: prev.perPadStats[padId].deltaSumMs + deltaSumMs,
+      deltaCount: prev.perPadStats[padId].deltaCount + deltaCount,
+    };
+  }
+
+  const next: PracticeAnalytics = {
+    streakDays,
+    lastPracticeDate,
+    totalPracticeSeconds:
+      prev.totalPracticeSeconds + Math.max(0, Math.round(durationSeconds)),
+    totalSessions: prev.totalSessions + 1,
+    perPadStats,
+  };
+
+  writeJson(STORAGE_KEYS.ANALYTICS, next);
+  return next;
+}
+
+export function resetPracticeAnalytics(): PracticeAnalytics {
+  const fresh = createDefaultPracticeAnalytics();
+  writeJson(STORAGE_KEYS.ANALYTICS, fresh);
+  return fresh;
 }

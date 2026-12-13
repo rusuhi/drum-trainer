@@ -1,10 +1,11 @@
-import type { DrumVoice, Lesson, LessonNote } from '../types/drum';
+import type { DrumVoice, Lesson, LessonNote, NoteDynamic } from '../types/drum';
 
 type MeasureHit = {
   offset: number;
   voice: DrumVoice;
   velocity?: number;
   accent?: boolean;
+  dynamic?: NoteDynamic;
   durationBeats?: number;
 };
 
@@ -26,8 +27,15 @@ function buildMeasureNotes(
         id: `${lessonId}-n${seq}`,
         beat,
         voice: hit.voice,
-        velocity: hit.velocity ?? (hit.accent ? 118 : 96),
+        velocity:
+          hit.velocity ??
+          (hit.dynamic === 'accent' || hit.accent
+            ? 118
+            : hit.dynamic === 'ghost'
+              ? 45
+              : 96),
         ...(hit.accent ? { accent: true } : {}),
+        ...(hit.dynamic ? { dynamic: hit.dynamic } : {}),
         ...(hit.durationBeats ? { durationBeats: hit.durationBeats } : {}),
       });
       seq += 1;
@@ -685,6 +693,148 @@ export const BUILT_IN_LESSONS: Lesson[] = [
         { offset: 3.5, voice: 'kick', accent: true, velocity: 120 },
         { offset: 3.5, voice: 'crash', accent: true, velocity: 122 },
       ];
+    }),
+  },
+
+  // Level 3: Teknik Rudimentler (3 ders)
+  {
+    id: 'lesson-25-rudiment-single-stroke',
+    title: "25. Rudiment: Single Stroke (8'lik / 16'lık)",
+    description:
+      "Snare üzerinde R-L tekli vuruşlarla 8'lik ve 16'lık akış; 1-2-3-4 ana vuruşlarda güçlü Accent kontrolü.",
+    category: 'Teknik',
+    difficulty: 1,
+    bpm: 70,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-25', 4, 4, (m) => {
+      if (m < 2) {
+        return Array.from({ length: 8 }, (_, step) => {
+          const isDownbeat = step % 2 === 0;
+          return {
+            offset: step * 0.5,
+            voice: 'snare' as const,
+            accent: isDownbeat,
+            dynamic: isDownbeat ? ('accent' as const) : ('normal' as const),
+            velocity: isDownbeat ? 116 : 86,
+          };
+        });
+      }
+      return Array.from({ length: 16 }, (_, step) => {
+        const isDownbeat = step % 4 === 0;
+        return {
+          offset: step * 0.25,
+          voice: 'snare' as const,
+          accent: isDownbeat,
+          dynamic: isDownbeat ? ('accent' as const) : ('normal' as const),
+          velocity: isDownbeat ? 116 : 84,
+        };
+      });
+    }),
+  },
+  {
+    id: 'lesson-26-rudiment-double-stroke',
+    title: '26. Rudiment: Double Stroke (R-R-L-L)',
+    description:
+      "8'likten 16'lığa R-R-L-L çift vuruş akışı; her grup başlangıcında Accent ve sekme vuruşlarında dengeli tuşe.",
+    category: 'Teknik',
+    difficulty: 2,
+    bpm: 65,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-26', 4, 4, (m) => {
+      if (m < 2) {
+        return Array.from({ length: 8 }, (_, step) => {
+          const isAccent = step % 2 === 0;
+          return {
+            offset: step * 0.5,
+            voice: 'snare' as const,
+            accent: isAccent,
+            dynamic: isAccent ? ('accent' as const) : ('normal' as const),
+            velocity: isAccent ? 114 : 88,
+          };
+        });
+      }
+      return Array.from({ length: 16 }, (_, step) => {
+        const isAccent = step % 4 === 0;
+        return {
+          offset: step * 0.25,
+          voice: 'snare' as const,
+          accent: isAccent,
+          dynamic: isAccent ? ('accent' as const) : ('normal' as const),
+          velocity: isAccent ? 114 : 86,
+        };
+      });
+    }),
+  },
+  {
+    id: 'lesson-27-rudiment-paradiddle',
+    title: '27. Rudiment: Paradiddle (R-L-R-R / L-R-L-L)',
+    description:
+      'Klasik Paradiddle kalıbında güçlü Accent vuruşlarını yumuşak Ghost Note dokunuşlarıyla harmanla.',
+    category: 'Teknik',
+    difficulty: 2,
+    bpm: 68,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-27', 4, 4, (m) => {
+      if (m === 0) {
+        return Array.from({ length: 8 }, (_, step) => {
+          const posInGroup = step % 4;
+          if (posInGroup === 0) {
+            return {
+              offset: step * 0.5,
+              voice: 'snare' as const,
+              accent: true,
+              dynamic: 'accent' as const,
+              velocity: 116,
+            };
+          }
+          if (posInGroup === 1) {
+            return {
+              offset: step * 0.5,
+              voice: 'snare' as const,
+              dynamic: 'normal' as const,
+              velocity: 86,
+            };
+          }
+          return {
+            offset: step * 0.5,
+            voice: 'snare' as const,
+            dynamic: 'ghost' as const,
+            velocity: 45,
+          };
+        });
+      }
+      return Array.from({ length: 16 }, (_, step) => {
+        const posInGroup = step % 4;
+        if (posInGroup === 0) {
+          return {
+            offset: step * 0.25,
+            voice: 'snare' as const,
+            accent: true,
+            dynamic: 'accent' as const,
+            velocity: 116,
+          };
+        }
+        if (posInGroup === 1) {
+          return {
+            offset: step * 0.25,
+            voice: 'snare' as const,
+            dynamic: 'normal' as const,
+            velocity: 84,
+          };
+        }
+        return {
+          offset: step * 0.25,
+          voice: 'snare' as const,
+          dynamic: 'ghost' as const,
+          velocity: 44,
+        };
+      });
     }),
   },
 ];

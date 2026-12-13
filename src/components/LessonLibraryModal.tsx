@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Music,
+  PenTool,
   Star,
   Trash2,
   Trophy,
@@ -20,6 +21,7 @@ export interface LessonLibraryModalProps {
   onSelectLesson: (lessonId: string) => void;
   onImportMidi: (file: File) => Promise<Lesson>;
   onDeleteLesson: (lessonId: string) => void;
+  onOpenSequencer?: () => void;
 }
 
 type CategoryTab = 'Tümü' | Lesson['category'];
@@ -43,6 +45,7 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
   onSelectLesson,
   onImportMidi,
   onDeleteLesson,
+  onOpenSequencer,
 }) => {
   const [activeCategory, setActiveCategory] = useState<CategoryTab>('Tümü');
   const [importError, setImportError] = useState<string | null>(null);
@@ -107,6 +110,17 @@ export const LessonLibraryModal: React.FC<LessonLibraryModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onOpenSequencer && (
+              <button
+                type="button"
+                data-testid="open-sequencer-btn"
+                onClick={onOpenSequencer}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/60 text-indigo-100 font-bold text-xs transition cursor-pointer"
+              >
+                <PenTool className="w-3.5 h-3.5 text-indigo-300" />
+                <span>Kendi Ritimini Çiz</span>
+              </button>
+            )}
             <input
               ref={fileInputRef}
               type="file"

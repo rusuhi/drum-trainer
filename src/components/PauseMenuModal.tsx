@@ -2,8 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import {
   Bluetooth,
   Eye,
+  Gauge,
   Grid,
   ListMusic,
+  Music,
   Music2,
   Play,
   RotateCcw,
@@ -15,7 +17,14 @@ import {
   X,
   Layers,
 } from 'lucide-react';
-import type { Lesson, PracticeSnapshot, VisualMode } from '../types/drum';
+import { PAD_META } from '../midi/midiMapper';
+import type {
+  GapClickMode,
+  KitPadId,
+  Lesson,
+  PracticeSnapshot,
+  VisualMode,
+} from '../types/drum';
 
 export interface PauseMenuModalProps {
   open: boolean;
@@ -25,6 +34,12 @@ export interface PauseMenuModalProps {
   volume: number;
   guidedFlowEnabled: boolean;
   muteUserHitSynthOnMidi: boolean;
+  autoSpeedUpEnabled?: boolean;
+  gapClickMode?: GapClickMode;
+  backingTrackEnabled?: boolean;
+  backingTrackVolume?: number;
+  activeLessonPadIds?: KitPadId[];
+  handsFreePauseEnabled?: boolean;
   onResume: () => void;
   onReplay: () => void;
   onWatchAndListen: () => void;
@@ -37,6 +52,11 @@ export interface PauseMenuModalProps {
   onToggleGuidedFlow: () => void;
   onToggleMuteUserHitSynthOnMidi: (mute: boolean) => void;
   onVolumeChange: (volume: number) => void;
+  onToggleAutoSpeedUp?: (enabled: boolean) => void;
+  onGapClickModeChange?: (mode: GapClickMode) => void;
+  onToggleBackingTrack?: (enabled: boolean) => void;
+  onBackingTrackVolumeChange?: (volume: number) => void;
+  onToggleMutePad?: (padId: KitPadId) => void;
 }
 
 export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
@@ -59,6 +79,17 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
   onToggleGuidedFlow,
   onToggleMuteUserHitSynthOnMidi,
   onVolumeChange,
+  autoSpeedUpEnabled = false,
+  gapClickMode = snapshot.gapClickMode ?? 'off',
+  backingTrackEnabled = false,
+  backingTrackVolume = 0.55,
+  activeLessonPadIds = [],
+  handsFreePauseEnabled = true,
+  onToggleAutoSpeedUp,
+  onGapClickModeChange,
+  onToggleBackingTrack,
+  onBackingTrackVolumeChange,
+  onToggleMutePad,
 }) => {
   const lastNonZeroVolumeRef = useRef(0.85);
 
@@ -81,7 +112,9 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
 
   const tempoPct = Math.round(snapshot.tempoScale * 100);
   const volumePct = Math.round(volume * 100);
+  const backingVolPct = Math.round(backingTrackVolume * 100);
   const isMuted = volume <= 0.01;
+  const mutedPads = snapshot.mutedPads ?? [];
 
   const handleToggleMute = () => {
     if (isMuted) {
@@ -105,6 +138,14 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
       Math.max(0.5, Math.round((snapshot.tempoScale + delta) * 100) / 100),
     );
     onTempoScaleChange(next);
+  };
+
+  const stepBackingVolume = (delta: number) => {
+    const next = Math.min(
+      1,
+      Math.max(0, Math.round((backingTrackVolume + delta) * 100) / 100),
+    );
+    onBackingTrackVolumeChange?.(next);
   };
 
   return (
@@ -416,11 +457,136 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
                   <VolumeOff className="w-3 h-3" />
                   <span>E-Drum Sessiz Teyit</span>
                 </button>
+
+                <button
+                  type="button"
+                  data-testid="auto-speedup-toggle"
+                  onClick={() => onToggleAutoSpeedUp?.(!autoSpeedUpEnabled)}
+                  aria-pressed={autoSpeedUpEnabled}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                    autoSpeedUpEnabled
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <Gauge className="w-3 h-3" />
+                  <span>Akıllı Hızlandırma (+%5)</span>
+                </button>
               </div>
 
+              {/* Gap Click & Backing Track Controls */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-400 font-medium mr-1">Gap Click:</span>
+                  {(
+                    [
+                      { mode: 'off', testId: 'gap-click-off', label: 'Kapalı' },
+                      { mode: '3+1', testId: 'gap-click-3-1', label: '3+1 Ölçü' },
+                      { mode: '2+2', testId: 'gap-click-2-2', label: '2+2 Ölçü' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.mode}
+                      type="button"
+                      data-testid={item.testId}
+                      aria-pressed={gapClickMode === item.mode}
+                      onClick={() => onGapClickModeChange?.(item.mode)}
+                      className={`px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
+                        gapClickMode === item.mode
+                          ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="backing-track-toggle"
+                    aria-pressed={backingTrackEnabled}
+                    onClick={() => onToggleBackingTrack?.(!backingTrackEnabled)}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                      backingTrackEnabled
+                        ? 'bg-indigo-500/25 border-indigo-400/70 text-indigo-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <Music className="w-3 h-3" />
+                    <span>
+                      Altyapı Müziği: {backingTrackEnabled ? 'Açık' : 'Kapalı'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="backing-vol-dec"
+                    aria-label="Altyapı Sesini Azalt"
+                    onClick={() => stepBackingVolume(-0.1)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span
+                    data-testid="backing-vol-value"
+                    className="font-bold text-indigo-200 tabular-nums w-10 text-center"
+                  >
+                    {backingVolPct}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="backing-vol-inc"
+                    aria-label="Altyapı Sesini Artır"
+                    onClick={() => stepBackingVolume(0.1)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Uzuv İzolasyonu (Mute Pads) */}
+              {activeLessonPadIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                  <span className="text-slate-400 font-medium mr-1">
+                    Uzuv İzolasyonu (Parça Kapat):
+                  </span>
+                  {activeLessonPadIds.map((padId) => {
+                    const isPadMuted = mutedPads.includes(padId);
+                    return (
+                      <button
+                        key={padId}
+                        type="button"
+                        data-testid={`mute-pad-${padId}`}
+                        aria-pressed={isPadMuted}
+                        onClick={() => onToggleMutePad?.(padId)}
+                        className={`px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
+                          isPadMuted
+                            ? 'bg-rose-500/20 border-rose-400/70 text-rose-200 line-through'
+                            : 'bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-500'
+                        }`}
+                      >
+                        {PAD_META[padId].label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <p className="text-[11px] text-slate-400">
-                AÇIK: Tanıtım ➔ İzle &amp; Dinle ➔ Senin Sıran akışı • KAPALI: Doğrudan serbest çalma
+                AÇIK: Tanıtım ➔ İzle &amp; Dinle ➔ Senin Sıran akışı • KAPALI: Doğrudan serbest çalma • Akıllı Hızlandırma: 2× &ge;%90 üst üste
               </p>
+
+              {handsFreePauseEnabled && (
+                <p
+                  data-testid="handsfree-pause-hint"
+                  className="text-[10px] font-semibold text-cyan-300/80 tracking-wide pt-1 border-t border-slate-800/60"
+                >
+                  TOM1 -5% | TOM2 +5% | TOM3 Sonraki | CRASH Devam
+                </p>
+              )}
             </div>
           </div>
         </div>

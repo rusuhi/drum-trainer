@@ -162,12 +162,14 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
 
     const rowIndexMap = new Map<KitPadId, number>();
     visibleRows.forEach((padId, idx) => rowIndexMap.set(padId, idx));
+    const mutedSet = new Set(snapshot.mutedPads ?? []);
 
     // 1. Horizontal Pad Lanes + Left Label Column
     visibleRows.forEach((padId, idx) => {
       const y = gridTop + idx * rowH;
       const meta = PAD_META[padId];
       const glow = padGlows[padId]?.intensity ?? 0;
+      const isMuted = mutedSet.has(padId);
 
       // Subtle alternating row backdrop
       ctx.fillStyle =
@@ -179,6 +181,11 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
       // Left pad label pill cell
       ctx.fillStyle = 'rgba(11, 15, 26, 0.78)';
       ctx.fillRect(labelLeft + 1, y, labelColW - 2, rowH);
+
+      if (isMuted) {
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.52)';
+        ctx.fillRect(labelLeft + 1, y, gridEndX - (labelLeft + 1), rowH);
+      }
 
       // Row divider
       ctx.beginPath();
@@ -192,7 +199,10 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
       ctx.beginPath();
       ctx.moveTo(gridStartX, y + rowH / 2);
       ctx.lineTo(gridEndX, y + rowH / 2);
-      ctx.strokeStyle = hexToRgba(meta.color, glow > 0.1 ? 0.35 : 0.12);
+      ctx.strokeStyle = hexToRgba(
+        meta.color,
+        isMuted ? 0.06 : glow > 0.1 ? 0.35 : 0.12,
+      );
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -201,18 +211,31 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
       const centerY = y + rowH / 2;
       ctx.save();
       ctx.shadowColor = meta.color;
-      ctx.shadowBlur = glow > 0.1 ? 12 : 6;
-      ctx.fillStyle = meta.color;
+      ctx.shadowBlur = isMuted ? 0 : glow > 0.1 ? 12 : 6;
+      ctx.fillStyle = isMuted ? hexToRgba(meta.color, 0.32) : meta.color;
       ctx.beginPath();
-      ctx.arc(dotX, centerY, glow > 0.1 ? 5.2 : 4.2, 0, Math.PI * 2);
+      ctx.arc(dotX, centerY, glow > 0.1 && !isMuted ? 5.2 : 4.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = glow > 0.1 ? '#FFFFFF' : '#E2E8F0';
+      ctx.fillStyle = isMuted
+        ? 'rgba(148, 163, 184, 0.48)'
+        : glow > 0.1
+          ? '#FFFFFF'
+          : '#E2E8F0';
       ctx.font = `700 ${Math.max(10, Math.min(12, Math.round(rowH * 0.32)))}px sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(meta.label, dotX + 10, centerY, labelColW - 28);
+      const labelMaxW = isMuted ? Math.max(20, labelColW - 58) : labelColW - 28;
+      ctx.fillText(meta.label, dotX + 10, centerY, labelMaxW);
+
+      if (isMuted) {
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.85)';
+        ctx.font = '800 8px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SESSİZ', labelLeft + labelColW - 5, centerY);
+      }
     });
 
     // Vertical divider after left column
@@ -311,17 +334,31 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
         Boolean(grade) && grade !== 'miss' && note.beat < snapshot.currentBeat - 0.08;
       if (isHitPast) continue;
 
+      const isMutedRow = mutedSet.has(padId);
+      const isGhost = note.dynamic === 'ghost';
+      const isAccent = note.dynamic === 'accent' || Boolean(note.accent);
+      const effBlockW = isGhost
+        ? Math.max(12, Math.round(blockW * 0.78))
+        : isAccent
+          ? Math.round(blockW * 1.06)
+          : blockW;
+      const effBlockH = isGhost
+        ? Math.max(10, Math.round(blockH * 0.7))
+        : isAccent
+          ? Math.min(Math.max(14, rowH - 4), Math.round(blockH * 1.08))
+          : blockH;
+
       const isWaiting = waitingSet.has(note.id);
       const isNearJudgment = Math.abs(note.beat - snapshot.currentBeat) <= 0.14;
-      const baseColor = isMissed ? '#64748B' : PAD_META[padId].color;
+      const baseColor = isMissed || isMutedRow ? '#64748B' : PAD_META[padId].color;
       const centerY = gridTop + rowIdx * rowH + rowH / 2;
-      const rx = x - blockW / 2;
-      const ry = centerY - blockH / 2;
-      const alpha = isMissed ? 0.36 : 0.96;
+      const rx = x - effBlockW / 2;
+      const ry = centerY - effBlockH / 2;
+      const alpha = isMutedRow ? 0.24 : isMissed ? 0.36 : isGhost ? 0.62 : 0.96;
 
       // Open Hi-Hat Sustain Tail Bar
       if (note.voice === 'hihat_open' && tailW > 4) {
-        const sustainH = Math.max(6, blockH * 0.38);
+        const sustainH = Math.max(6, effBlockH * 0.38);
         drawRoundedRect(
           ctx,
           x,
@@ -330,55 +367,94 @@ export const RhythmGridCanvas: React.FC<RhythmGridCanvasProps> = ({
           sustainH,
           sustainH / 2,
         );
-        ctx.fillStyle = hexToRgba('#22D3EE', isMissed ? 0.14 : 0.28);
+        ctx.fillStyle = hexToRgba('#22D3EE', isMissed || isMutedRow ? 0.12 : 0.28);
         ctx.fill();
-        ctx.strokeStyle = hexToRgba('#22D3EE', isMissed ? 0.2 : 0.55);
+        ctx.strokeStyle = hexToRgba('#22D3EE', isMissed || isMutedRow ? 0.18 : 0.55);
         ctx.lineWidth = 1;
         ctx.stroke();
       }
 
       ctx.save();
       ctx.shadowColor = baseColor;
-      ctx.shadowBlur = isWaiting || isNearJudgment ? 18 : 10;
+      ctx.shadowBlur = isMutedRow
+        ? 0
+        : isAccent
+          ? 18
+          : isWaiting || isNearJudgment
+            ? 18
+            : isGhost
+              ? 4
+              : 10;
 
       if (note.voice === 'snare_rim') {
         // Hollow coral ring block
-        drawRoundedRect(ctx, rx, ry, blockW, blockH, 7);
-        ctx.fillStyle = 'rgba(11, 15, 26, 0.92)';
+        drawRoundedRect(ctx, rx, ry, effBlockW, effBlockH, 7);
+        ctx.fillStyle = isMutedRow ? 'rgba(11, 15, 26, 0.45)' : 'rgba(11, 15, 26, 0.92)';
         ctx.fill();
-        ctx.strokeStyle = baseColor;
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = hexToRgba(baseColor, alpha);
+        ctx.lineWidth = isAccent ? 3 : 2.6;
         ctx.stroke();
       } else if (note.voice === 'hihat_open') {
         // Double-ring white-cyan block
-        drawRoundedRect(ctx, rx, ry, blockW, blockH, 7);
-        ctx.fillStyle = 'rgba(11, 15, 26, 0.9)';
+        drawRoundedRect(ctx, rx, ry, effBlockW, effBlockH, 7);
+        ctx.fillStyle = isMutedRow ? 'rgba(11, 15, 26, 0.45)' : 'rgba(11, 15, 26, 0.9)';
         ctx.fill();
-        ctx.strokeStyle = '#22D3EE';
+        ctx.strokeStyle = hexToRgba(isMutedRow ? '#64748B' : '#22D3EE', alpha);
         ctx.lineWidth = 2.4;
         ctx.stroke();
 
-        drawRoundedRect(ctx, rx + 3, ry + 3, blockW - 6, blockH - 6, 4);
-        ctx.strokeStyle = '#FFFFFF';
+        drawRoundedRect(ctx, rx + 3, ry + 3, effBlockW - 6, effBlockH - 6, 4);
+        ctx.strokeStyle = hexToRgba('#FFFFFF', isMutedRow ? 0.25 : 0.95);
         ctx.lineWidth = 1.5;
         ctx.stroke();
       } else {
         // Filled glowing rounded block
-        drawRoundedRect(ctx, rx, ry, blockW, blockH, 7);
+        drawRoundedRect(ctx, rx, ry, effBlockW, effBlockH, isGhost ? 5 : 7);
         ctx.fillStyle = hexToRgba(baseColor, alpha);
         ctx.fill();
 
         // Top specular highlight
-        drawRoundedRect(ctx, rx + 2, ry + 1.5, blockW - 4, blockH * 0.34, 3);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        drawRoundedRect(ctx, rx + 2, ry + 1.5, effBlockW - 4, effBlockH * 0.34, 3);
+        ctx.fillStyle = `rgba(255, 255, 255, ${isMutedRow ? 0.1 : isAccent ? 0.48 : 0.34})`;
         ctx.fill();
+
+        if (isAccent && !isMutedRow) {
+          drawRoundedRect(ctx, rx, ry, effBlockW, effBlockH, 7);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
 
         if (note.voice === 'hihat_pedal') {
           ctx.fillStyle = '#0B0F1A';
-          ctx.font = `900 ${Math.max(10, Math.round(blockH * 0.72))}px sans-serif`;
+          ctx.font = `900 ${Math.max(9, Math.round(effBlockH * 0.72))}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('+', x, centerY + 0.5);
+        }
+      }
+
+      if (isGhost && !isMutedRow) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = hexToRgba(baseColor, 0.75);
+        ctx.font = `700 ${Math.max(10, Math.round(effBlockH * 0.92))}px sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('(', rx - 1.5, centerY);
+        ctx.textAlign = 'left';
+        ctx.fillText(')', rx + effBlockW + 1.5, centerY);
+      } else if (isAccent && !isMutedRow) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '900 10px sans-serif';
+        ctx.textBaseline = 'middle';
+        const rowTop = gridTop + rowIdx * rowH;
+        if (ry - rowTop >= 8) {
+          ctx.textAlign = 'center';
+          ctx.fillText('>', x, ry - 4.5);
+        } else {
+          ctx.textAlign = 'right';
+          ctx.fillText('>', rx - 2, centerY);
         }
       }
 

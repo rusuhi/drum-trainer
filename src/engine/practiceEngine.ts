@@ -2,6 +2,8 @@ import { VOICE_TO_PAD } from '../midi/midiMapper';
 import type {
   DrumHitEvent,
   DrumVoice,
+  DynamicFeedback,
+  GapClickMode,
   HitEvaluation,
   KitPadId,
   Lesson,
@@ -17,8 +19,11 @@ export interface PracticeEngineOptions {
   metronomeEnabled?: boolean;
   latencyOffsetMs?: number;
   relaxedHiHatScoring?: boolean;
+  gapClickMode?: GapClickMode;
+  mutedPads?: KitPadId[];
   onMetronomeBeat?: (beatIndex: number, isAccent: boolean) => void;
   onDemoTrigger?: (note: LessonNote) => void;
+  onBackingBeat?: (measureIndex: number, beatInMeasure: number) => void;
 }
 
 export interface PracticeEngine {
@@ -30,6 +35,8 @@ export interface PracticeEngine {
   setTempoScale(scale: number, nowMs: number): void;
   setWaitMode(enabled: boolean): void;
   setMetronomeEnabled(enabled: boolean): void;
+  setMutedPads(pads: KitPadId[]): void;
+  setGapClickMode(mode: GapClickMode): void;
   setLoopRange(startMeasure: number, endMeasure: number, enabled: boolean): void;
   setMidiOptions(opts: { latencyOffsetMs?: number; relaxedHiHatScoring?: boolean }): void;
   tick(nowMs: number): PracticeSnapshot;
@@ -47,6 +54,7 @@ const ALL_PADS: KitPadId[] = [
   'tom3',
   'ride',
 ];
+const ALL_PADS_SET = new Set<KitPadId>(ALL_PADS);
 
 const CHORD_GROUP_TOLERANCE_BEATS = 0.05;
 const PERFECT_WINDOW_MS = 45;
@@ -57,10 +65,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function createEmptyPerPad(): Record<KitPadId, { hit: number; total: number }> {
-  const perPad = {} as Record<KitPadId, { hit: number; total: number }>;
+function createEmptyPerPad(): Record<
+  KitPadId,
+  { hit: number; total: number; deltaSumMs: number; deltaCount: number }
+> {
+  const perPad = {} as Record<
+    KitPadId,
+    { hit: number; total: number; deltaSumMs: number; deltaCount: number }
+  >;
   for (const padId of ALL_PADS) {
-    perPad[padId] = { hit: 0, total: 0 };
+    perPad[padId] = { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 };
   }
   return perPad;
 }
@@ -80,6 +94,8 @@ function createEmptyStats(initialAccuracy = 100): PracticeStats {
     },
     extraHits: 0,
     perPad: createEmptyPerPad(),
+    timingDeltasMs: [],
+    meanDeltaMs: null,
   };
 }
 
@@ -162,6 +178,16 @@ export function createPracticeEngine(
   let metronomeEnabled = options?.metronomeEnabled ?? true;
   let latencyOffsetMs = clamp(options?.latencyOffsetMs ?? 0, -150, 150);
   let relaxedHiHatScoring = Boolean(options?.relaxedHiHatScoring ?? false);
+  let gapClickMode: GapClickMode =
+    options?.gapClickMode === '3+1' || options?.gapClickMode === '2+2'
+      ? options.gapClickMode
+      : 'off';
+  let mutedPadSet = new Set<KitPadId>(
+    (options?.mutedPads ?? []).filter((p) => ALL_PADS_SET.has(p)),
+  );
+
+  const isNoteMuted = (note: LessonNote): boolean =>
+    mutedPadSet.has(VOICE_TO_PAD[note.voice]);
 
   let loopRange: PracticeSnapshot['loopRange'] = {
     enabled: false,
@@ -217,25 +243,60 @@ export function createPracticeEngine(
     grade: TimingGrade,
     deltaMs: number,
     hiHatCoaching?: string,
+    velocity?: number,
   ): HitEvaluation => {
     judgedNoteGrades[note.id] = grade;
     stats.counts[grade] += 1;
     const padId = VOICE_TO_PAD[note.voice];
     stats.perPad[padId].total += 1;
 
+    let dynamicFeedback: DynamicFeedback | undefined;
+    let dynamicCoachTip: string | undefined;
+
     if (grade === 'miss') {
       stats.combo = 0;
     } else {
       stats.perPad[padId].hit += 1;
+      const clampedDelta = Math.round(
+        clamp(deltaMs, -MAX_TIMING_WINDOW_MS, MAX_TIMING_WINDOW_MS),
+      );
+      stats.timingDeltasMs.push(clampedDelta);
+      stats.perPad[padId].deltaSumMs += clampedDelta;
+      stats.perPad[padId].deltaCount += 1;
+      const totalDeltaSum = stats.timingDeltasMs.reduce((acc, d) => acc + d, 0);
+      stats.meanDeltaMs = totalDeltaSum / stats.timingDeltasMs.length;
+
       if (grade === 'perfect' || grade === 'good') {
         stats.combo += 1;
         if (stats.combo > stats.maxCombo) {
           stats.maxCombo = stats.combo;
         }
       }
+
+      let dynamicBonus = 0;
+      if (velocity !== undefined) {
+        if (note.dynamic === 'ghost') {
+          if (velocity <= 65) {
+            dynamicFeedback = 'matched';
+            dynamicBonus = 15;
+          } else {
+            dynamicFeedback = 'too_loud';
+            dynamicCoachTip = 'Hafif vur (Ghost Note)';
+          }
+        } else if (note.dynamic === 'accent') {
+          if (velocity >= 85) {
+            dynamicFeedback = 'matched';
+            dynamicBonus = 15;
+          } else {
+            dynamicFeedback = 'too_soft';
+            dynamicCoachTip = 'Güçlü vur (Accent)';
+          }
+        }
+      }
+
       const basePoints = getBasePoints(grade);
       const multiplier = 1 + Math.min(4, Math.floor(stats.combo / 10)) * 0.25;
-      stats.score += Math.round(basePoints * multiplier);
+      stats.score += Math.round(basePoints * multiplier) + dynamicBonus;
     }
 
     stats.accuracy = computeAccuracy(stats.counts, phase, isDemo);
@@ -246,9 +307,10 @@ export function createPracticeEngine(
       grade,
       deltaMs: Math.round(deltaMs),
       ...(hiHatCoaching ? { hiHatCoaching } : {}),
+      ...(dynamicFeedback ? { dynamicFeedback } : {}),
     };
     lastEvaluation = evaluation;
-    lastCoachTip = hiHatCoaching ?? null;
+    lastCoachTip = hiHatCoaching ?? dynamicCoachTip ?? null;
     return evaluation;
   };
 
@@ -269,9 +331,16 @@ export function createPracticeEngine(
       } else if (b >= 0 && b < totalBeats) {
         const { maxBeat } = getActiveBeatBounds();
         if (b < maxBeat) {
-          if (metronomeEnabled) {
-            const mod = ((b % beatsPerMeasure) + beatsPerMeasure) % beatsPerMeasure;
-            options?.onMetronomeBeat?.(b, mod === 0);
+          const measureIndex = Math.floor(b / beatsPerMeasure);
+          const beatInMeasure = b % beatsPerMeasure;
+          const isGapSilenced =
+            (gapClickMode === '3+1' && measureIndex % 4 === 3) ||
+            (gapClickMode === '2+2' && measureIndex % 4 >= 2);
+          if (!isGapSilenced) {
+            if (metronomeEnabled) {
+              options?.onMetronomeBeat?.(b, beatInMeasure === 0);
+            }
+            options?.onBackingBeat?.(measureIndex, beatInMeasure);
           }
           lastMetronomeBeat = b;
         }
@@ -283,6 +352,7 @@ export function createPracticeEngine(
     if (!isDemo) return;
     for (const note of sortedNotes) {
       if (note.beat < minBeat) continue;
+      if (isNoteMuted(note)) continue;
       if (note.beat <= beatLimit && !demoTriggeredIds.has(note.id)) {
         demoTriggeredIds.add(note.id);
         options?.onDemoTrigger?.(note);
@@ -297,6 +367,7 @@ export function createPracticeEngine(
       if (note.beat < minBeat) continue;
       if (forceEndBeat !== undefined && note.beat >= forceEndBeat) continue;
       if (judgedNoteGrades[note.id] !== undefined) continue;
+      if (isNoteMuted(note)) continue;
 
       const elapsedPastNoteMs = (songBeat - note.beat) * beatMs;
       if (elapsedPastNoteMs > MAX_TIMING_WINDOW_MS || forceEndBeat !== undefined) {
@@ -312,10 +383,10 @@ export function createPracticeEngine(
     let firstUnjudged: LessonNote | null = null;
     for (const note of sortedNotes) {
       if (note.beat < minBeat || note.beat >= maxBeat) continue;
-      if (judgedNoteGrades[note.id] === undefined) {
-        firstUnjudged = note;
-        break;
-      }
+      if (judgedNoteGrades[note.id] !== undefined) continue;
+      if (isNoteMuted(note)) continue;
+      firstUnjudged = note;
+      break;
     }
     if (!firstUnjudged) return [];
 
@@ -323,6 +394,7 @@ export function createPracticeEngine(
     for (const note of sortedNotes) {
       if (note.beat < minBeat || note.beat >= maxBeat) continue;
       if (judgedNoteGrades[note.id] !== undefined) continue;
+      if (isNoteMuted(note)) continue;
       if (Math.abs(note.beat - firstUnjudged.beat) <= CHORD_GROUP_TOLERANCE_BEATS) {
         group.push(note);
       } else if (note.beat > firstUnjudged.beat + CHORD_GROUP_TOLERANCE_BEATS) {
@@ -361,6 +433,8 @@ export function createPracticeEngine(
     tempoScale,
     waitMode,
     metronomeEnabled,
+    mutedPads: Array.from(mutedPadSet),
+    gapClickMode,
     loopRange: { ...loopRange },
     waitingNoteIds: [...waitingNoteIds],
     waitingPadIds: [...waitingPadIds],
@@ -376,7 +450,12 @@ export function createPracticeEngine(
       extraHits: stats.extraHits,
       perPad: Object.fromEntries(
         ALL_PADS.map((p) => [p, { ...stats.perPad[p] }]),
-      ) as Record<KitPadId, { hit: number; total: number }>,
+      ) as Record<
+        KitPadId,
+        { hit: number; total: number; deltaSumMs: number; deltaCount: number }
+      >,
+      timingDeltasMs: [...stats.timingDeltasMs],
+      meanDeltaMs: stats.meanDeltaMs,
     },
   });
 
@@ -448,6 +527,32 @@ export function createPracticeEngine(
 
     setMetronomeEnabled(enabled) {
       metronomeEnabled = enabled;
+    },
+
+    setMutedPads(pads) {
+      mutedPadSet = new Set(pads.filter((p) => ALL_PADS_SET.has(p)));
+
+      if (waitingNoteIds.length > 0) {
+        waitingNoteIds = waitingNoteIds.filter((id) => {
+          const note = sortedNotes.find((n) => n.id === id);
+          return note ? !isNoteMuted(note) : false;
+        });
+        refreshWaitingState();
+
+        if (waitingNoteIds.length === 0) {
+          if (phase === 'waiting') {
+            phase = 'playing';
+            anchorBeat = currentBeat;
+            anchorTimeMs = lastTickMs;
+          } else if (phase === 'paused' && phaseBeforePause === 'waiting') {
+            phaseBeforePause = 'playing';
+          }
+        }
+      }
+    },
+
+    setGapClickMode(mode) {
+      gapClickMode = mode === '3+1' || mode === '2+2' ? mode : 'off';
     },
 
     setLoopRange(startMeasure, endMeasure, enabled) {
@@ -587,6 +692,9 @@ export function createPracticeEngine(
       if (isDemo) {
         return null;
       }
+      if (mutedPadSet.has(hit.padId)) {
+        return null;
+      }
 
       const effectiveHitMs = hit.timestampMs + latencyOffsetMs;
       const beatMs = msPerBeat();
@@ -594,7 +702,7 @@ export function createPracticeEngine(
       if (phase === 'waiting') {
         const waitingNotes = waitingNoteIds
           .map((id) => sortedNotes.find((n) => n.id === id))
-          .filter((n): n is LessonNote => Boolean(n));
+          .filter((n): n is LessonNote => n !== undefined && !isNoteMuted(n));
 
         // 1. Exact voice match in waiting group
         const exactMatch = waitingNotes.find((n) => n.voice === hit.voice);
@@ -604,7 +712,13 @@ export function createPracticeEngine(
             Math.abs(rawDelta) <= MAX_TIMING_WINDOW_MS
               ? gradeFromDeltaMs(rawDelta)
               : 'late';
-          const evaluation = applyJudgment(exactMatch, grade, rawDelta);
+          const evaluation = applyJudgment(
+            exactMatch,
+            grade,
+            rawDelta,
+            undefined,
+            hit.velocity,
+          );
           waitingNoteIds = waitingNoteIds.filter((id) => id !== exactMatch.id);
           refreshWaitingState();
 
@@ -628,7 +742,13 @@ export function createPracticeEngine(
               Math.abs(rawDelta) <= MAX_TIMING_WINDOW_MS
                 ? gradeFromDeltaMs(rawDelta)
                 : 'late';
-            const evaluation = applyJudgment(oppositeHiHat, grade, rawDelta, tip);
+            const evaluation = applyJudgment(
+              oppositeHiHat,
+              grade,
+              rawDelta,
+              tip,
+              hit.velocity,
+            );
             waitingNoteIds = waitingNoteIds.filter((id) => id !== oppositeHiHat.id);
             refreshWaitingState();
 
@@ -666,6 +786,7 @@ export function createPracticeEngine(
       for (const note of sortedNotes) {
         if (note.beat < minBeat || note.beat >= maxBeat) continue;
         if (judgedNoteGrades[note.id] !== undefined) continue;
+        if (isNoteMuted(note)) continue;
 
         const noteTargetMs =
           anchorTimeMs + (note.beat - effectiveAnchorBeat) * beatMs;
@@ -687,7 +808,13 @@ export function createPracticeEngine(
 
       if (bestExact) {
         const grade = gradeFromDeltaMs(bestExact.deltaMs);
-        return applyJudgment(bestExact.note, grade, bestExact.deltaMs);
+        return applyJudgment(
+          bestExact.note,
+          grade,
+          bestExact.deltaMs,
+          undefined,
+          hit.velocity,
+        );
       }
 
       if (bestOppositeHiHat) {
@@ -699,6 +826,7 @@ export function createPracticeEngine(
             grade,
             bestOppositeHiHat.deltaMs,
             tip,
+            hit.velocity,
           );
         }
 

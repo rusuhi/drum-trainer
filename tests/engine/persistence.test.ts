@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import {
   STORAGE_KEYS,
+  createDefaultPracticeAnalytics,
   createDefaultUserPreferences,
   deleteImportedLesson,
   loadImportedLessons,
   loadLessonRecords,
   loadMidiConfig,
+  loadPracticeAnalytics,
   loadUserPreferences,
+  recordPracticeSession,
+  resetLessonHighAccuracyStreak,
+  resetPracticeAnalytics,
   saveImportedLesson,
   saveLessonRecord,
   saveMidiConfig,
@@ -24,16 +29,18 @@ function makeStats(overrides?: Partial<PracticeStats>): PracticeStats {
     counts: { perfect: 10, good: 2, early: 1, late: 0, miss: 1 },
     extraHits: 0,
     perPad: {
-      hihat: { hit: 0, total: 0 },
-      hihat_pedal: { hit: 0, total: 0 },
-      crash: { hit: 0, total: 0 },
-      snare: { hit: 6, total: 7 },
-      tom1: { hit: 0, total: 0 },
-      kick: { hit: 7, total: 7 },
-      tom2: { hit: 0, total: 0 },
-      tom3: { hit: 0, total: 0 },
-      ride: { hit: 0, total: 0 },
+      hihat: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      snare: { hit: 6, total: 7, deltaSumMs: 0, deltaCount: 0 },
+      tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      kick: { hit: 7, total: 7, deltaSumMs: 0, deltaCount: 0 },
+      tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
     },
+    timingDeltasMs: [],
+    meanDeltaMs: null,
     ...overrides,
   };
 }
@@ -138,6 +145,11 @@ describe('persistence', () => {
       volume: 0.85,
       muteUserHitSynthOnMidi: true,
       guidedFlowEnabled: true,
+      autoSpeedUpEnabled: false,
+      gapClickMode: 'off',
+      backingTrackEnabled: false,
+      backingTrackVolume: 0.55,
+      handsFreePauseEnabled: true,
     });
     expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
 
@@ -149,6 +161,11 @@ describe('persistence', () => {
       volume: 0.6,
       muteUserHitSynthOnMidi: false,
       guidedFlowEnabled: false,
+      autoSpeedUpEnabled: true,
+      gapClickMode: '3+1',
+      backingTrackEnabled: true,
+      backingTrackVolume: 0.8,
+      handsFreePauseEnabled: false,
     });
     expect(loadUserPreferences()).toEqual({
       visualMode: 'staff',
@@ -158,6 +175,11 @@ describe('persistence', () => {
       volume: 0.6,
       muteUserHitSynthOnMidi: false,
       guidedFlowEnabled: false,
+      autoSpeedUpEnabled: true,
+      gapClickMode: '3+1',
+      backingTrackEnabled: true,
+      backingTrackVolume: 0.8,
+      handsFreePauseEnabled: false,
     });
 
     saveUserPreferences({
@@ -174,6 +196,11 @@ describe('persistence', () => {
         volume: -1,
         muteUserHitSynthOnMidi: 'no',
         guidedFlowEnabled: 123,
+        autoSpeedUpEnabled: 'yes',
+        gapClickMode: '9+9',
+        backingTrackEnabled: 1,
+        backingTrackVolume: 5,
+        handsFreePauseEnabled: 'nope',
       }),
     );
     const fallback = loadUserPreferences();
@@ -182,6 +209,11 @@ describe('persistence', () => {
     expect(fallback.volume).toBe(0);
     expect(fallback.muteUserHitSynthOnMidi).toBe(true);
     expect(fallback.guidedFlowEnabled).toBe(true);
+    expect(fallback.autoSpeedUpEnabled).toBe(false);
+    expect(fallback.gapClickMode).toBe('off');
+    expect(fallback.backingTrackEnabled).toBe(false);
+    expect(fallback.backingTrackVolume).toBe(1);
+    expect(fallback.handsFreePauseEnabled).toBe(true);
 
     localStorage.setItem(STORAGE_KEYS.PREFS, '{');
     expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
@@ -211,13 +243,8 @@ describe('persistence', () => {
     expect(() => saveMidiConfig(createDefaultMidiConfig())).not.toThrow();
     expect(() =>
       saveUserPreferences({
+        ...createDefaultUserPreferences(),
         visualMode: 'staff',
-        tempoScale: 1,
-        waitMode: false,
-        metronomeEnabled: true,
-        volume: 0.85,
-        muteUserHitSynthOnMidi: true,
-        guidedFlowEnabled: true,
       }),
     ).not.toThrow();
     expect(() => deleteImportedLesson('smf-quota-test')).not.toThrow();
@@ -225,7 +252,7 @@ describe('persistence', () => {
 
     vi.restoreAllMocks();
 
-    // Stored lesson with unknown voice or negative beat is rejected on load
+    // Stored lesson with unknown voice, negative beat, or invalid dynamic is rejected on load
     localStorage.setItem(
       STORAGE_KEYS.IMPORTED_LESSONS,
       JSON.stringify([
@@ -239,12 +266,110 @@ describe('persistence', () => {
           id: 'bad-beat-lesson',
           notes: [{ id: 'bad2', beat: -1, voice: 'kick' }],
         },
-        imported,
+        {
+          ...imported,
+          id: 'bad-dynamic-lesson',
+          notes: [{ id: 'bad3', beat: 0, voice: 'snare', dynamic: 'forte' }],
+        },
+        {
+          ...imported,
+          notes: [
+            { id: 'n1', beat: 0, voice: 'kick', dynamic: 'accent' },
+            { id: 'n2', beat: 0.5, voice: 'snare', dynamic: 'ghost' },
+            { id: 'n3', beat: 1, voice: 'snare', dynamic: 'normal' },
+          ],
+        },
       ]),
     );
 
     const loaded = loadImportedLessons();
     expect(loaded).toHaveLength(1);
     expect(loaded[0].id).toBe('smf-quota-test');
+    expect(loaded[0].notes.map((n) => n.dynamic)).toEqual(['accent', 'ghost', 'normal']);
+  });
+
+  it('tracks consecutiveHighAccuracy (>= 90%), normalizes legacy records, and resets streak', () => {
+    // Legacy record without consecutiveHighAccuracy normalizes to 0
+    localStorage.setItem(
+      STORAGE_KEYS.RECORDS,
+      JSON.stringify({
+        'lesson-01': {
+          lessonId: 'lesson-01',
+          bestAccuracy: 95,
+          bestScore: 1000,
+          bestCombo: 10,
+          playCount: 1,
+          lastPlayedAt: '2026-01-01T00:00:00.000Z',
+        },
+      }),
+    );
+    expect(loadLessonRecords()['lesson-01'].consecutiveHighAccuracy).toBe(0);
+
+    // Two consecutive >= 90% runs increment streak to 2
+    const r1 = saveLessonRecord(makeStats({ accuracy: 90 }), 'lesson-01');
+    expect(r1['lesson-01'].consecutiveHighAccuracy).toBe(1);
+    const r2 = saveLessonRecord(makeStats({ accuracy: 96 }), 'lesson-01');
+    expect(r2['lesson-01'].consecutiveHighAccuracy).toBe(2);
+
+    // Reset streak persists 0
+    const afterReset = resetLessonHighAccuracyStreak('lesson-01');
+    expect(afterReset['lesson-01'].consecutiveHighAccuracy).toBe(0);
+    expect(loadLessonRecords()['lesson-01'].consecutiveHighAccuracy).toBe(0);
+
+    // Increment again, then < 90% resets to 0
+    saveLessonRecord(makeStats({ accuracy: 92 }), 'lesson-01');
+    const rLow = saveLessonRecord(makeStats({ accuracy: 89 }), 'lesson-01');
+    expect(rLow['lesson-01'].consecutiveHighAccuracy).toBe(0);
+  });
+
+  it('tracks PracticeAnalytics streakDays, perPad misses & deltas, and resets cleanly', () => {
+    expect(loadPracticeAnalytics()).toEqual(createDefaultPracticeAnalytics());
+
+    const baseStats = makeStats();
+    baseStats.perPad.snare = { hit: 6, total: 8, deltaSumMs: -60, deltaCount: 6 };
+    baseStats.perPad.kick = { hit: 4, total: 5, deltaSumMs: 40, deltaCount: 4 };
+
+    // Day 1
+    const day1 = recordPracticeSession(baseStats, 45, '2026-05-01');
+    expect(day1.streakDays).toBe(1);
+    expect(day1.lastPracticeDate).toBe('2026-05-01');
+    expect(day1.totalPracticeSeconds).toBe(45);
+    expect(day1.totalSessions).toBe(1);
+    expect(day1.perPadStats.snare).toEqual({
+      hit: 6,
+      miss: 2,
+      deltaSumMs: -60,
+      deltaCount: 6,
+    });
+    expect(day1.perPadStats.kick).toEqual({
+      hit: 4,
+      miss: 1,
+      deltaSumMs: 40,
+      deltaCount: 4,
+    });
+
+    // Same day again: streak stays 1, totals accumulate
+    const sameDay = recordPracticeSession(baseStats, 15, '2026-05-01');
+    expect(sameDay.streakDays).toBe(1);
+    expect(sameDay.totalSessions).toBe(2);
+    expect(sameDay.totalPracticeSeconds).toBe(60);
+    expect(sameDay.perPadStats.snare.miss).toBe(4);
+
+    // Consecutive next day: streak increments to 2
+    const day2 = recordPracticeSession(baseStats, 30, '2026-05-02');
+    expect(day2.streakDays).toBe(2);
+    expect(day2.lastPracticeDate).toBe('2026-05-02');
+    expect(day2.totalSessions).toBe(3);
+
+    // Gap > 1 day: streak resets to 1
+    const day5 = recordPracticeSession(baseStats, 20, '2026-05-05');
+    expect(day5.streakDays).toBe(1);
+    expect(day5.lastPracticeDate).toBe('2026-05-05');
+    expect(loadPracticeAnalytics().totalPracticeSeconds).toBe(110);
+
+    // Reset analytics
+    const cleared = resetPracticeAnalytics();
+    expect(cleared).toEqual(createDefaultPracticeAnalytics());
+    expect(loadPracticeAnalytics()).toEqual(createDefaultPracticeAnalytics());
   });
 });

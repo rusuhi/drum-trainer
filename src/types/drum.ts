@@ -26,6 +26,33 @@ export type VisualMode = 'grid' | 'staff' | 'waterfall';
 export type GuidedStage = 'intro' | 'watch' | 'play' | 'summary' | 'free';
 export type MidiConnectionKind = 'ble' | 'usb' | 'none';
 export type MidiConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
+export type NoteDynamic = 'ghost' | 'normal' | 'accent';
+export type DynamicFeedback = 'matched' | 'too_soft' | 'too_loud';
+export type GapClickMode = 'off' | '3+1' | '2+2';
+
+export interface LatencyCalibrationState {
+  active: boolean;
+  beatIndex: number; // 0..8
+  totalBeats: number; // 8
+  hitsCount: number;
+  measuredOffsetMs: number | null;
+  statusText: string | null;
+}
+
+export interface PadAnalytics {
+  hit: number;
+  miss: number;
+  deltaSumMs: number;
+  deltaCount: number;
+}
+
+export interface PracticeAnalytics {
+  streakDays: number;
+  lastPracticeDate: string | null; // YYYY-MM-DD
+  totalPracticeSeconds: number;
+  totalSessions: number;
+  perPadStats: Record<KitPadId, PadAnalytics>;
+}
 
 export interface MidiAdapterStatus {
   kind: MidiConnectionKind;
@@ -76,6 +103,7 @@ export interface LessonNote {
   velocity?: number;
   durationBeats?: number;
   accent?: boolean;
+  dynamic?: NoteDynamic;
 }
 
 export interface Lesson {
@@ -100,6 +128,7 @@ export interface HitEvaluation {
   grade: TimingGrade;
   deltaMs: number;
   hiHatCoaching?: string;
+  dynamicFeedback?: DynamicFeedback;
 }
 
 export interface PadGlowState {
@@ -117,7 +146,9 @@ export interface PracticeStats {
   accuracy: number; // 0..100
   counts: Record<TimingGrade, number>;
   extraHits: number;
-  perPad: Record<KitPadId, { hit: number; total: number }>;
+  perPad: Record<KitPadId, { hit: number; total: number; deltaSumMs: number; deltaCount: number }>;
+  timingDeltasMs: number[];
+  meanDeltaMs: number | null;
 }
 
 export interface PracticeSnapshot {
@@ -129,6 +160,8 @@ export interface PracticeSnapshot {
   tempoScale: number; // 0.5 .. 1.25
   waitMode: boolean;
   metronomeEnabled: boolean;
+  mutedPads: KitPadId[];
+  gapClickMode: GapClickMode;
   loopRange: { enabled: boolean; startMeasure: number; endMeasure: number };
   waitingNoteIds: string[];
   waitingPadIds: KitPadId[];
@@ -145,6 +178,7 @@ export interface LessonRecord {
   bestCombo: number;
   playCount: number;
   lastPlayedAt: string;
+  consecutiveHighAccuracy: number;
 }
 
 export interface UserPreferences {
@@ -155,6 +189,11 @@ export interface UserPreferences {
   volume: number; // 0..1
   muteUserHitSynthOnMidi: boolean;
   guidedFlowEnabled: boolean;
+  autoSpeedUpEnabled: boolean;
+  gapClickMode: GapClickMode;
+  backingTrackEnabled: boolean;
+  backingTrackVolume: number; // 0..1
+  handsFreePauseEnabled: boolean;
 }
 
 export interface RawMidiMonitorEntry {

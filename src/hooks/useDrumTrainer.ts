@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createBackingTrackSynth,
+  type BackingTrackSynth,
+} from '../audio/backingTrackSynth';
 import { createDrumSynth, type DrumSynth } from '../audio/drumSynth';
 import { createPracticeEngine, type PracticeEngine } from '../engine/practiceEngine';
 import { BUILT_IN_LESSONS } from '../lessons/builtInLessons';
@@ -11,7 +15,11 @@ import {
   loadImportedLessons,
   loadLessonRecords,
   loadMidiConfig,
+  loadPracticeAnalytics,
   loadUserPreferences,
+  recordPracticeSession,
+  resetLessonHighAccuracyStreak,
+  resetPracticeAnalytics,
   saveImportedLesson,
   saveLessonRecord,
   saveMidiConfig,
@@ -20,8 +28,10 @@ import {
 import type {
   DrumHitEvent,
   DrumVoice,
+  GapClickMode,
   GuidedStage,
   KitPadId,
+  LatencyCalibrationState,
   Lesson,
   LessonNote,
   LessonRecord,
@@ -29,6 +39,7 @@ import type {
   MidiAdapterStatus,
   MidiMappingConfig,
   PadGlowState,
+  PracticeAnalytics,
   PracticeSnapshot,
   RawMidiMessage,
   RawMidiMonitorEntry,
@@ -92,6 +103,26 @@ export interface UseDrumTrainerResult {
   startYourTurn: () => void;
   skipIntro: () => void;
   triggerHandsFreeAction: (action: 'continue' | 'replay') => void;
+  mutedPads: KitPadId[];
+  toggleMutePad: (padId: KitPadId) => void;
+  clearMutedPads: () => void;
+  gapClickMode: GapClickMode;
+  setGapClickMode: (mode: GapClickMode) => void;
+  autoSpeedUpEnabled: boolean;
+  setAutoSpeedUpEnabled: (enabled: boolean) => void;
+  lastAutoSpeedUpPct: number | null;
+  backingTrackEnabled: boolean;
+  setBackingTrackEnabled: (enabled: boolean) => void;
+  backingTrackVolume: number;
+  setBackingTrackVolume: (volume: number) => void;
+  calibrationState: LatencyCalibrationState;
+  startLatencyCalibration: () => void;
+  cancelLatencyCalibration: () => void;
+  createCustomLesson: (lesson: Lesson) => Lesson;
+  analytics: PracticeAnalytics;
+  resetAnalytics: () => void;
+  handsFreePauseEnabled: boolean;
+  setHandsFreePauseEnabled: (enabled: boolean) => void;
 }
 
 const ALL_PADS: KitPadId[] = [
@@ -120,6 +151,17 @@ const CANONICAL_INTRO_PAD_ORDER: KitPadId[] = [
 
 const INTRO_CONFIRM_DELAY_MS = 550;
 const HANDS_FREE_DEBOUNCE_MS = 350;
+const CALIBRATION_BEAT_INTERVAL_MS = 666.67;
+const CALIBRATION_FINALIZE_DELAY_MS = 250;
+
+const INITIAL_CALIBRATION_STATE: LatencyCalibrationState = {
+  active: false,
+  beatIndex: 0,
+  totalBeats: 8,
+  hitsCount: 0,
+  measuredOffsetMs: null,
+  statusText: null,
+};
 
 function computeActiveLessonPadIds(lesson: Lesson): KitPadId[] {
   const padSet = new Set<KitPadId>();
@@ -243,9 +285,24 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const [records, setRecords] = useState<Record<string, LessonRecord>>(() =>
     loadLessonRecords(),
   );
+  const [analytics, setAnalytics] = useState<PracticeAnalytics>(() =>
+    loadPracticeAnalytics(),
+  );
   const [prefs, setPrefs] = useState<UserPreferences>(initialPrefs);
   const prefsRef = useRef<UserPreferences>(prefs);
   prefsRef.current = prefs;
+
+  const [mutedPads, setMutedPads] = useState<KitPadId[]>([]);
+  const mutedPadsRef = useRef<KitPadId[]>([]);
+  const [lastAutoSpeedUpPct, setLastAutoSpeedUpPct] = useState<number | null>(null);
+  const [calibrationState, setCalibrationState] = useState<LatencyCalibrationState>(
+    INITIAL_CALIBRATION_STATE,
+  );
+  const calibrationActiveRef = useRef<boolean>(false);
+  const calibrationTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const calibrationBeatTimesRef = useRef<number[]>([]);
+  const calibrationHitTimesRef = useRef<number[]>([]);
+  const sessionStartMsRef = useRef<number | null>(null);
 
   const [guidedStage, setGuidedStage] = useState<GuidedStage>(() =>
     initialPrefs.guidedFlowEnabled ? 'intro' : 'free',
@@ -286,6 +343,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     synthRef.current = createDrumSynth();
     synthRef.current.setVolume(initialPrefs.volume);
   }
+  const backingSynthRef = useRef<BackingTrackSynth | null>(null);
 
   const routerRef = useRef<MidiRouter | null>(null);
   if (!routerRef.current) {
@@ -384,8 +442,19 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       metronomeEnabled: p.metronomeEnabled,
       latencyOffsetMs: cfg.latencyOffsetMs,
       relaxedHiHatScoring: cfg.relaxedHiHatScoring,
+      gapClickMode: p.gapClickMode,
+      mutedPads: mutedPadsRef.current,
       onMetronomeBeat: (_beatIndex, isAccent) => {
         synthRef.current?.playMetronomeClick(isAccent);
+      },
+      onBackingBeat: (measureIndex, beatInMeasure) => {
+        backingSynthRef.current?.scheduleBeat({
+          category: lesson.category,
+          measureIndex,
+          beatInMeasure,
+          bpm: lesson.bpm,
+          tempoScale: prefsRef.current.tempoScale,
+        });
       },
       onDemoTrigger: (note: LessonNote) => {
         const vel = note.velocity ?? 100;
@@ -412,7 +481,32 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     }
   }, []);
 
-  useEffect(() => () => clearIntroTimer(), [clearIntroTimer]);
+  const clearCalibrationTimers = useCallback(() => {
+    for (const timerId of calibrationTimersRef.current) {
+      clearTimeout(timerId);
+    }
+    calibrationTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    const backing = createBackingTrackSynth();
+    backing.setEnabled(prefsRef.current.backingTrackEnabled);
+    backing.setVolume(prefsRef.current.backingTrackVolume);
+    backingSynthRef.current = backing;
+    return () => {
+      backing.dispose();
+      backingSynthRef.current = null;
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearIntroTimer();
+      clearCalibrationTimers();
+      calibrationActiveRef.current = false;
+    },
+    [clearCalibrationTimers, clearIntroTimer],
+  );
 
   const setGuidedStageSync = useCallback((stage: GuidedStage) => {
     guidedStageRef.current = stage;
@@ -461,18 +555,35 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     return changed;
   }, []);
 
+  const updatePreferences = useCallback(
+    (patch: Partial<UserPreferences>) => {
+      const next = { ...prefsRef.current, ...patch };
+      prefsRef.current = next;
+      setPrefs(next);
+      saveUserPreferences(next);
+    },
+    [],
+  );
+
   const startYourTurn = useCallback(() => {
     clearIntroTimer();
     restoreSavedLoop();
     pauseMenuOpenRef.current = false;
     setPauseMenuOpenState(false);
+    setLastAutoSpeedUpPct(null);
     setIntroStateSync(activeLessonPadIdsRef.current.length, null, null);
     setGuidedStageSync(prefsRef.current.guidedFlowEnabled ? 'play' : 'free');
 
     const engine = engineRef.current;
     if (!engine) return;
+    backingSynthRef.current?.stopAll();
     void synthRef.current?.resume();
-    engine.start(performance.now(), { demo: false });
+    if (prefsRef.current.backingTrackEnabled) {
+      void backingSynthRef.current?.resume();
+    }
+    const now = performance.now();
+    sessionStartMsRef.current = now;
+    engine.start(now, { demo: false });
     const nextSnap = engine.getSnapshot();
     prevPhaseRef.current = nextSnap.phase;
     setSnapshot(nextSnap);
@@ -491,6 +602,8 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     clearIntroTimer();
     pauseMenuOpenRef.current = false;
     setPauseMenuOpenState(false);
+    setLastAutoSpeedUpPct(null);
+    sessionStartMsRef.current = null;
     setIntroStateSync(activeLessonPadIdsRef.current.length, null, null);
 
     const engine = engineRef.current;
@@ -507,7 +620,11 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     );
 
     setGuidedStageSync('watch');
+    backingSynthRef.current?.stopAll();
     void synthRef.current?.resume();
+    if (prefsRef.current.backingTrackEnabled) {
+      void backingSynthRef.current?.resume();
+    }
     engine.start(performance.now(), { demo: true });
     const nextSnap = engine.getSnapshot();
     prevPhaseRef.current = nextSnap.phase;
@@ -529,18 +646,60 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       setSnapshot(nextSnap);
 
       if (nextSnap.phase === 'completed' && prevPhase !== 'completed') {
+        backingSynthRef.current?.stopAll();
+
         if (nextSnap.isDemo) {
           restoreSavedLoop();
           if (guidedStageRef.current === 'watch') {
             startYourTurn();
           }
         } else {
+          const startedAt = sessionStartMsRef.current;
+          sessionStartMsRef.current = null;
+          const durationSec =
+            startedAt !== null
+              ? Math.max(1, Math.round((performance.now() - startedAt) / 1000))
+              : Math.max(
+                  1,
+                  Math.round(
+                    (nextSnap.totalBeats * 60) / Math.max(1, nextSnap.effectiveBpm),
+                  ),
+                );
+
           try {
-            const updated = saveLessonRecord(
+            const nextRecords = saveLessonRecord(
               nextSnap.stats,
               activeLessonRef.current.id,
             );
-            setRecords(updated);
+            setRecords(nextRecords);
+            const nextAnalytics = recordPracticeSession(
+              nextSnap.stats,
+              durationSec,
+            );
+            setAnalytics(nextAnalytics);
+
+            if (
+              prefsRef.current.autoSpeedUpEnabled &&
+              (nextRecords[activeLessonRef.current.id]?.consecutiveHighAccuracy ?? 0) >=
+                2
+            ) {
+              if (prefsRef.current.tempoScale < 1.25) {
+                const nextScale = clamp(
+                  Math.round((prefsRef.current.tempoScale + 0.05) * 100) / 100,
+                  0.5,
+                  1.25,
+                );
+                updatePreferences({ tempoScale: nextScale });
+                engineRef.current?.setTempoScale(nextScale, performance.now());
+                if (engineRef.current) {
+                  setSnapshot(engineRef.current.getSnapshot());
+                }
+                setLastAutoSpeedUpPct(Math.round(nextScale * 100));
+              }
+              setRecords(
+                resetLessonHighAccuracyStreak(activeLessonRef.current.id),
+              );
+            }
           } catch (err) {
             console.warn('Ders kaydı saklanamadı:', err);
           }
@@ -550,7 +709,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         }
       }
     },
-    [restoreSavedLoop, setGuidedStageSync, startYourTurn],
+    [restoreSavedLoop, setGuidedStageSync, startYourTurn, updatePreferences],
   );
 
   // Main requestAnimationFrame loop for engine ticking and pad glow decay
@@ -713,16 +872,6 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     };
   }, [triggerGlow]);
 
-  const updatePreferences = useCallback(
-    (patch: Partial<UserPreferences>) => {
-      const next = { ...prefsRef.current, ...patch };
-      prefsRef.current = next;
-      setPrefs(next);
-      saveUserPreferences(next);
-    },
-    [],
-  );
-
   const setVisualMode = useCallback(
     (mode: VisualMode) => {
       updatePreferences({ visualMode: mode });
@@ -848,9 +997,15 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const activateLesson = useCallback(
     (lesson: Lesson) => {
       clearIntroTimer();
+      backingSynthRef.current?.stopAll();
       savedLoopRef.current = null;
+      sessionStartMsRef.current = null;
+      setLastAutoSpeedUpPct(null);
       pauseMenuOpenRef.current = false;
       setPauseMenuOpenState(false);
+
+      mutedPadsRef.current = [];
+      setMutedPads([]);
 
       engineRef.current?.stop();
       activeLessonRef.current = lesson;
@@ -901,6 +1056,20 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     [activateLesson],
   );
 
+  const createCustomLesson = useCallback(
+    (lesson: Lesson): Lesson => {
+      const updated = saveImportedLesson(lesson);
+      setImportedLessons(updated);
+      const saved = updated.find((item) => item.id === lesson.id) ?? {
+        ...lesson,
+        isImported: true,
+      };
+      activateLesson(saved);
+      return saved;
+    },
+    [activateLesson],
+  );
+
   const removeImportedLesson = useCallback(
     (lessonId: string) => {
       const updated = deleteImportedLesson(lessonId);
@@ -934,6 +1103,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       const now = performance.now();
 
       if (open) {
+        backingSynthRef.current?.stopAll();
         if (
           current.phase === 'playing' ||
           current.phase === 'count_in' ||
@@ -944,6 +1114,9 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         }
       } else if (current.phase === 'paused') {
         void synthRef.current?.resume();
+        if (prefsRef.current.backingTrackEnabled) {
+          void backingSynthRef.current?.resume();
+        }
         engine.resume(now);
         syncSnapshotAndRecords(engine.getSnapshot());
       }
@@ -963,6 +1136,9 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
     if (current.phase === 'paused') {
       void synthRef.current?.resume();
+      if (prefsRef.current.backingTrackEnabled) {
+        void backingSynthRef.current?.resume();
+      }
       engine.resume(now);
       const nextSnap = engine.getSnapshot();
       syncSnapshotAndRecords(nextSnap);
@@ -971,6 +1147,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       current.phase === 'count_in' ||
       current.phase === 'waiting'
     ) {
+      backingSynthRef.current?.stopAll();
       engine.pause(now);
       const nextSnap = engine.getSnapshot();
       syncSnapshotAndRecords(nextSnap);
@@ -980,6 +1157,8 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   }, [startYourTurn, syncSnapshotAndRecords]);
 
   const restartPractice = useCallback(() => {
+    backingSynthRef.current?.stopAll();
+    setLastAutoSpeedUpPct(null);
     const engine = engineRef.current;
     if (!engine) return;
     const snap = engine.getSnapshot();
@@ -1064,17 +1243,282 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     ],
   );
 
+  const setTempoScale = useCallback(
+    (scale: number) => {
+      const clamped = clamp(scale, 0.5, 1.25);
+      updatePreferences({ tempoScale: clamped });
+      const engine = engineRef.current;
+      if (engine) {
+        engine.setTempoScale(clamped, performance.now());
+        setSnapshot(engine.getSnapshot());
+      }
+    },
+    [updatePreferences],
+  );
+
+  const toggleMutePad = useCallback(
+    (padId: KitPadId) => {
+      const prev = mutedPadsRef.current;
+      const next = prev.includes(padId)
+        ? prev.filter((id) => id !== padId)
+        : [...prev, padId];
+      mutedPadsRef.current = next;
+      setMutedPads(next);
+      const engine = engineRef.current;
+      if (engine) {
+        engine.setMutedPads(next);
+        const nextSnap = engine.getSnapshot();
+        setSnapshot(nextSnap);
+        if (syncGuidePulses(nextSnap.waitingPadIds)) {
+          setPadGlows(toPublicGlows(glowMapRef.current));
+        }
+      }
+    },
+    [syncGuidePulses],
+  );
+
+  const clearMutedPads = useCallback(() => {
+    mutedPadsRef.current = [];
+    setMutedPads([]);
+    const engine = engineRef.current;
+    if (engine) {
+      engine.setMutedPads([]);
+      const nextSnap = engine.getSnapshot();
+      setSnapshot(nextSnap);
+      if (syncGuidePulses(nextSnap.waitingPadIds)) {
+        setPadGlows(toPublicGlows(glowMapRef.current));
+      }
+    }
+  }, [syncGuidePulses]);
+
+  const setGapClickMode = useCallback(
+    (mode: GapClickMode) => {
+      updatePreferences({ gapClickMode: mode });
+      const engine = engineRef.current;
+      if (engine) {
+        engine.setGapClickMode(mode);
+        setSnapshot(engine.getSnapshot());
+      }
+    },
+    [updatePreferences],
+  );
+
+  const setAutoSpeedUpEnabled = useCallback(
+    (enabled: boolean) => {
+      updatePreferences({ autoSpeedUpEnabled: enabled });
+    },
+    [updatePreferences],
+  );
+
+  const setBackingTrackEnabled = useCallback(
+    (enabled: boolean) => {
+      updatePreferences({ backingTrackEnabled: enabled });
+      backingSynthRef.current?.setEnabled(enabled);
+      if (!enabled) {
+        backingSynthRef.current?.stopAll();
+      }
+    },
+    [updatePreferences],
+  );
+
+  const setBackingTrackVolume = useCallback(
+    (v: number) => {
+      const clamped = clamp(v, 0, 1);
+      updatePreferences({ backingTrackVolume: clamped });
+      backingSynthRef.current?.setVolume(clamped);
+    },
+    [updatePreferences],
+  );
+
+  const resetAnalytics = useCallback(() => {
+    setAnalytics(resetPracticeAnalytics());
+  }, []);
+
+  const setHandsFreePauseEnabled = useCallback(
+    (enabled: boolean) => {
+      updatePreferences({ handsFreePauseEnabled: enabled });
+    },
+    [updatePreferences],
+  );
+
+  const cancelLatencyCalibration = useCallback(() => {
+    clearCalibrationTimers();
+    calibrationActiveRef.current = false;
+    calibrationBeatTimesRef.current = [];
+    calibrationHitTimesRef.current = [];
+    setCalibrationState({ ...INITIAL_CALIBRATION_STATE });
+  }, [clearCalibrationTimers]);
+
+  const startLatencyCalibration = useCallback(() => {
+    clearCalibrationTimers();
+    const engine = engineRef.current;
+    if (engine) {
+      const current = engine.getSnapshot();
+      if (
+        current.phase === 'playing' ||
+        current.phase === 'count_in' ||
+        current.phase === 'waiting'
+      ) {
+        engine.pause(performance.now());
+        setSnapshot(engine.getSnapshot());
+        if (syncGuidePulses([])) {
+          setPadGlows(toPublicGlows(glowMapRef.current));
+        }
+      }
+    }
+    backingSynthRef.current?.stopAll();
+
+    calibrationBeatTimesRef.current = [];
+    calibrationHitTimesRef.current = [];
+    calibrationActiveRef.current = true;
+    setCalibrationState({
+      active: true,
+      beatIndex: 0,
+      totalBeats: 8,
+      hitsCount: 0,
+      measuredOffsetMs: null,
+      statusText: 'Metronomla birlikte 8 kez vurun...',
+    });
+
+    void synthRef.current?.resume();
+
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    for (let i = 0; i < 8; i += 1) {
+      const delayMs = Math.round(i * CALIBRATION_BEAT_INTERVAL_MS);
+      const timer = setTimeout(() => {
+        if (!calibrationActiveRef.current) return;
+        calibrationBeatTimesRef.current.push(performance.now());
+        synthRef.current?.playMetronomeClick(i % 4 === 0);
+        setCalibrationState((prev) => ({
+          ...prev,
+          beatIndex: i + 1,
+        }));
+      }, delayMs);
+      timers.push(timer);
+    }
+
+    const finalizeDelayMs =
+      Math.round(7 * CALIBRATION_BEAT_INTERVAL_MS) + CALIBRATION_FINALIZE_DELAY_MS;
+    const finalizeTimer = setTimeout(() => {
+      calibrationActiveRef.current = false;
+      clearCalibrationTimers();
+
+      const beatTimes = calibrationBeatTimesRef.current;
+      const candidateHits = calibrationHitTimesRef.current.slice(2, 8);
+      const validDeltas: number[] = [];
+
+      for (const hitMs of candidateHits) {
+        let bestDelta = Infinity;
+        for (const beatMs of beatTimes) {
+          const delta = hitMs - beatMs;
+          if (Math.abs(delta) < Math.abs(bestDelta)) {
+            bestDelta = delta;
+          }
+        }
+        if (Number.isFinite(bestDelta) && Math.abs(bestDelta) <= 250) {
+          validDeltas.push(bestDelta);
+        }
+      }
+
+      if (validDeltas.length < 3) {
+        setCalibrationState((prev) => ({
+          ...prev,
+          active: false,
+          measuredOffsetMs: null,
+          statusText:
+            'Yeterli vuruş algılanamadı (en az 5 vuruş gerekli). Tekrar deneyin.',
+        }));
+        return;
+      }
+
+      validDeltas.sort((a, b) => a - b);
+      const mid = Math.floor(validDeltas.length / 2);
+      const medianDelta =
+        validDeltas.length % 2 === 1
+          ? validDeltas[mid]
+          : (validDeltas[mid - 1] + validDeltas[mid]) / 2;
+
+      const rounded = Math.round(-medianDelta / 5) * 5;
+      const recommended = clamp(rounded === 0 ? 0 : rounded, -150, 150);
+      updateMidiConfig({ latencyOffsetMs: recommended });
+
+      const formatted = recommended > 0 ? `+${recommended}` : `${recommended}`;
+      setCalibrationState((prev) => ({
+        ...prev,
+        active: false,
+        measuredOffsetMs: recommended,
+        statusText: `Kalibrasyon tamamlandı: ${formatted} ms uygulandı.`,
+      }));
+    }, finalizeDelayMs);
+    timers.push(finalizeTimer);
+    calibrationTimersRef.current = timers;
+  }, [clearCalibrationTimers, syncGuidePulses, updateMidiConfig]);
+
   const processUserPadHit = useCallback(
     (hit: DrumHitEvent) => {
+      if (calibrationActiveRef.current) {
+        calibrationHitTimesRef.current.push(hit.timestampMs);
+        const nextCount = calibrationHitTimesRef.current.length;
+        setCalibrationState((prev) => ({
+          ...prev,
+          hitsCount: nextCount,
+        }));
+        return;
+      }
+
       const canRouteGuidedOrHandsFree =
         !overlayModalOpenRef.current && learningVoiceRef.current === null;
 
       if (canRouteGuidedOrHandsFree) {
         if (pauseMenuOpenRef.current) {
-          if (hit.voice === 'snare' || hit.voice === 'snare_rim') {
+          if (!prefsRef.current.handsFreePauseEnabled) {
+            return;
+          }
+          if (hit.voice === 'snare' || hit.voice === 'snare_rim' || hit.voice === 'crash') {
             triggerHandsFreeAction('continue');
           } else if (hit.voice === 'kick') {
             triggerHandsFreeAction('replay');
+          } else if (hit.voice === 'tom1') {
+            const now = performance.now();
+            if (now - lastHandsFreeAtRef.current < HANDS_FREE_DEBOUNCE_MS) {
+              return;
+            }
+            lastHandsFreeAtRef.current = now;
+            setTempoScale(
+              Math.max(
+                0.5,
+                Math.round((prefsRef.current.tempoScale - 0.05) * 100) / 100,
+              ),
+            );
+          } else if (hit.voice === 'tom2') {
+            const now = performance.now();
+            if (now - lastHandsFreeAtRef.current < HANDS_FREE_DEBOUNCE_MS) {
+              return;
+            }
+            lastHandsFreeAtRef.current = now;
+            setTempoScale(
+              Math.min(
+                1.25,
+                Math.round((prefsRef.current.tempoScale + 0.05) * 100) / 100,
+              ),
+            );
+          } else if (hit.voice === 'tom3') {
+            const now = performance.now();
+            if (now - lastHandsFreeAtRef.current < HANDS_FREE_DEBOUNCE_MS) {
+              return;
+            }
+            const allLessons = lessonsRef.current;
+            const currentIdx = allLessons.findIndex(
+              (l) => l.id === activeLessonRef.current.id,
+            );
+            const nextLesson =
+              currentIdx >= 0 && currentIdx + 1 < allLessons.length
+                ? allLessons[currentIdx + 1]
+                : null;
+            if (nextLesson) {
+              lastHandsFreeAtRef.current = now;
+              activateLesson(nextLesson);
+            }
           }
           return;
         }
@@ -1138,8 +1582,10 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       }
     },
     [
+      activateLesson,
       clearIntroTimer,
       setIntroStateSync,
+      setTempoScale,
       syncGuidePulses,
       syncSnapshotAndRecords,
       triggerHandsFreeAction,
@@ -1148,19 +1594,6 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const processUserPadHitRef = useRef(processUserPadHit);
   processUserPadHitRef.current = processUserPadHit;
-
-  const setTempoScale = useCallback(
-    (scale: number) => {
-      const clamped = clamp(scale, 0.5, 1.25);
-      updatePreferences({ tempoScale: clamped });
-      const engine = engineRef.current;
-      if (engine) {
-        engine.setTempoScale(clamped, performance.now());
-        setSnapshot(engine.getSnapshot());
-      }
-    },
-    [updatePreferences],
-  );
 
   const setWaitMode = useCallback(
     (enabled: boolean) => {
@@ -1200,7 +1633,10 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const setGuidedFlowEnabled = useCallback(
     (enabled: boolean) => {
       clearIntroTimer();
+      backingSynthRef.current?.stopAll();
       savedLoopRef.current = null;
+      sessionStartMsRef.current = null;
+      setLastAutoSpeedUpPct(null);
       pauseMenuOpenRef.current = false;
       setPauseMenuOpenState(false);
 
@@ -1306,5 +1742,25 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     startYourTurn,
     skipIntro,
     triggerHandsFreeAction,
+    mutedPads,
+    toggleMutePad,
+    clearMutedPads,
+    gapClickMode: prefs.gapClickMode,
+    setGapClickMode,
+    autoSpeedUpEnabled: prefs.autoSpeedUpEnabled,
+    setAutoSpeedUpEnabled,
+    lastAutoSpeedUpPct,
+    backingTrackEnabled: prefs.backingTrackEnabled,
+    setBackingTrackEnabled,
+    backingTrackVolume: prefs.backingTrackVolume,
+    setBackingTrackVolume,
+    calibrationState,
+    startLatencyCalibration,
+    cancelLatencyCalibration,
+    createCustomLesson,
+    analytics,
+    resetAnalytics,
+    handsFreePauseEnabled: prefs.handsFreePauseEnabled,
+    setHandsFreePauseEnabled,
   };
 }

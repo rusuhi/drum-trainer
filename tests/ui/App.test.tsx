@@ -367,16 +367,18 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       },
       extraHits: 1,
       perPad: {
-        hihat: { hit: 10, total: 10 },
-        hihat_pedal: { hit: 0, total: 0 },
-        crash: { hit: 0, total: 0 },
-        snare: { hit: 5, total: 5 },
-        tom1: { hit: 0, total: 0 },
-        kick: { hit: 5, total: 5 },
-        tom2: { hit: 0, total: 0 },
-        tom3: { hit: 0, total: 0 },
-        ride: { hit: 0, total: 0 },
+        hihat: { hit: 10, total: 10, deltaSumMs: 0, deltaCount: 10 },
+        hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        snare: { hit: 5, total: 5, deltaSumMs: -25, deltaCount: 5 },
+        tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        kick: { hit: 5, total: 5, deltaSumMs: -15, deltaCount: 5 },
+        tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
       },
+      timingDeltasMs: [-5, -3],
+      meanDeltaMs: -4,
     };
 
     render(
@@ -386,6 +388,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
         lesson={BUILT_IN_LESSONS[0]}
         stats={stats}
         hasNextLesson={true}
+        autoSpeedUpPct={105}
         onReplay={onReplay}
         onNextLesson={onNextLesson}
       />,
@@ -393,6 +396,10 @@ describe('CSD15 Drum Trainer v2 UI', () => {
 
     expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
     expect(screen.getByTestId('summary-accuracy-ring')).toHaveTextContent('%92');
+    expect(screen.getByTestId('micro-timing-bar')).toHaveTextContent('Erken (-4 ms)');
+    expect(screen.getByTestId('auto-speedup-badge')).toHaveTextContent(
+      'Akıllı Hızlandırma: %105',
+    );
     expect(screen.getByText('1450')).toBeInTheDocument();
     expect(screen.getByText('x18')).toBeInTheDocument();
     expect(screen.getByText('Mükemmel')).toBeInTheDocument();
@@ -434,16 +441,18 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       },
       extraHits: 0,
       perPad: {
-        hihat: { hit: 0, total: 0 },
-        hihat_pedal: { hit: 0, total: 0 },
-        crash: { hit: 0, total: 0 },
-        snare: { hit: 0, total: 0 },
-        tom1: { hit: 0, total: 0 },
-        kick: { hit: 0, total: 0 },
-        tom2: { hit: 0, total: 0 },
-        tom3: { hit: 0, total: 0 },
-        ride: { hit: 0, total: 0 },
+        hihat: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        snare: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        kick: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
       },
+      timingDeltasMs: [],
+      meanDeltaMs: null,
     };
     const onReplay = vi.fn();
 
@@ -618,6 +627,8 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       tempoScale: 1,
       waitMode: false,
       metronomeEnabled: true,
+      mutedPads: [],
+      gapClickMode: 'off',
       loopRange: { enabled: false, startMeasure: 1, endMeasure: 4 },
       waitingNoteIds: [],
       waitingPadIds: [],
@@ -632,16 +643,18 @@ describe('CSD15 Drum Trainer v2 UI', () => {
         counts: { perfect: 0, good: 0, early: 0, late: 0, miss: 0 },
         extraHits: 0,
         perPad: {
-          hihat: { hit: 0, total: 0 },
-          hihat_pedal: { hit: 0, total: 0 },
-          crash: { hit: 0, total: 0 },
-          snare: { hit: 0, total: 0 },
-          tom1: { hit: 0, total: 0 },
-          kick: { hit: 0, total: 0 },
-          tom2: { hit: 0, total: 0 },
-          tom3: { hit: 0, total: 0 },
-          ride: { hit: 0, total: 0 },
+          hihat: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          snare: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          kick: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+          ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
         },
+        timingDeltasMs: [],
+        meanDeltaMs: null,
       },
     };
 
@@ -721,5 +734,116 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       changedTouches: [{ clientX: 150, clientY: 100 }],
     });
     expect(titleEl).toHaveTextContent(BUILT_IN_LESSONS[0].title);
+  });
+
+  it('opens StepSequencerModal from LessonLibraryModal, edits steps and BPM stepper without range sliders, and saves a custom lesson', () => {
+    render(<App />);
+
+    expect(BUILT_IN_LESSONS).toHaveLength(27);
+
+    fireEvent.click(screen.getByTestId('lesson-library-btn'));
+    expect(screen.getByTestId('lesson-library-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('open-sequencer-btn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('open-sequencer-btn'));
+    expect(screen.queryByTestId('lesson-library-modal')).not.toBeInTheDocument();
+
+    const seqModal = screen.getByTestId('step-sequencer-modal');
+    expect(seqModal).toBeInTheDocument();
+    expect(seqModal.querySelectorAll('input[type="range"]')).toHaveLength(0);
+
+    fireEvent.change(screen.getByTestId('sequencer-title-input'), {
+      target: { value: 'Stüdyo Ritimim' },
+    });
+    expect(screen.getByTestId('sequencer-bpm-value')).toHaveTextContent('80');
+    fireEvent.click(screen.getByTestId('sequencer-bpm-inc'));
+    expect(screen.getByTestId('sequencer-bpm-value')).toHaveTextContent('85');
+
+    fireEvent.click(screen.getByTestId('sequencer-preset-clear'));
+    fireEvent.click(screen.getByTestId('sequencer-save-btn'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/En az bir vuruş/i);
+
+    fireEvent.click(screen.getByTestId('seq-cell-snare-4'));
+    fireEvent.click(screen.getByTestId('seq-cell-kick-0'));
+    fireEvent.click(screen.getByTestId('sequencer-save-btn'));
+
+    expect(screen.queryByTestId('step-sequencer-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'Stüdyo Ritimim',
+    );
+    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent('85 BPM');
+  });
+
+  it('opens AnalyticsModal from MinimalTopBar and resets analytics', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('analytics-btn'));
+    const analyticsModal = screen.getByTestId('analytics-modal');
+    expect(analyticsModal).toBeInTheDocument();
+    expect(screen.getByTestId('analytics-streak')).toHaveTextContent('0 gün');
+    expect(screen.getByTestId('analytics-duration')).toHaveTextContent('0 dk');
+    expect(screen.getByTestId('analytics-sessions')).toHaveTextContent('0');
+
+    fireEvent.click(screen.getByTestId('reset-analytics-btn'));
+    expect(screen.getByTestId('analytics-sessions')).toHaveTextContent('0');
+  });
+
+  it('supports auto-speedup, backing track, gap click, and limb mute controls in PauseMenuModal', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    const pauseModal = screen.getByTestId('pause-menu-modal');
+    expect(pauseModal.querySelectorAll('input[type="range"]')).toHaveLength(0);
+
+    const autoSpeedBtn = screen.getByTestId('auto-speedup-toggle');
+    expect(autoSpeedBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(autoSpeedBtn);
+    expect(autoSpeedBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const backingBtn = screen.getByTestId('backing-track-toggle');
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(backingBtn);
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('55%');
+    fireEvent.click(screen.getByTestId('backing-vol-inc'));
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('65%');
+
+    const gap31Btn = screen.getByTestId('gap-click-3-1');
+    fireEvent.click(gap31Btn);
+    expect(gap31Btn).toHaveAttribute('aria-pressed', 'true');
+
+    const muteSnareBtn = screen.getByTestId('mute-pad-snare');
+    expect(muteSnareBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(muteSnareBtn);
+    expect(muteSnareBtn).toHaveAttribute('aria-pressed', 'true');
+
+    expect(screen.getByTestId('handsfree-pause-hint')).toHaveTextContent(
+      'TOM1 -5% | TOM2 +5% | TOM3 Sonraki | CRASH Devam',
+    );
+  });
+
+  it('renders calibration controls and hands-free pause toggle in MidiSetupModal', () => {
+    vi.useFakeTimers();
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    fireEvent.click(screen.getByTestId('pause-midi-btn'));
+    expect(screen.getByTestId('midi-setup-modal')).toBeInTheDocument();
+
+    expect(screen.getByTestId('calibration-status')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('start-calibration-btn'));
+    expect(screen.getByTestId('cancel-calibration-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('calibration-status')).toHaveTextContent('Vuruş: 0/8');
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
+    expect(screen.getByTestId('calibration-status')).toHaveTextContent('Vuruş: 1/8');
+    fireEvent.click(screen.getByTestId('cancel-calibration-btn'));
+    expect(screen.getByTestId('start-calibration-btn')).toBeInTheDocument();
+
+    const hfToggle = screen.getByTestId('handsfree-pause-toggle') as HTMLInputElement;
+    expect(hfToggle).toBeChecked();
+    fireEvent.click(hfToggle);
+    expect(hfToggle).not.toBeChecked();
   });
 });

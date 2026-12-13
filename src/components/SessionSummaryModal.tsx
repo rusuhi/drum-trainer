@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Award, Flame, RotateCcw } from 'lucide-react';
+import { ArrowRight, Award, Flame, RotateCcw, Zap } from 'lucide-react';
 import { PAD_META } from '../midi/midiMapper';
 import type { KitPadId, Lesson, PracticeStats } from '../types/drum';
 import { ModalShell } from './ModalShell';
@@ -10,6 +10,7 @@ export interface SessionSummaryModalProps {
   lesson: Lesson;
   stats: PracticeStats;
   hasNextLesson: boolean;
+  autoSpeedUpPct?: number | null;
   onReplay: () => void;
   onNextLesson: () => void;
 }
@@ -35,6 +36,7 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
   lesson,
   stats,
   hasNextLesson,
+  autoSpeedUpPct = null,
   onReplay,
   onNextLesson,
 }) => {
@@ -86,6 +88,20 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
         : clampedAccuracy >= 60
           ? '#22D3EE'
           : '#FBBF24';
+
+  const meanDeltaMs = stats.meanDeltaMs ?? null;
+  const microTimingText =
+    meanDeltaMs === null
+      ? 'Ölçüm yok'
+      : meanDeltaMs === 0
+        ? 'Tam Zamanında (0 ms)'
+        : meanDeltaMs < 0
+          ? `Erken (${meanDeltaMs} ms)`
+          : `Geç (+${meanDeltaMs} ms)`;
+  const needlePct =
+    meanDeltaMs === null
+      ? 50
+      : Math.max(4, Math.min(96, 50 + (meanDeltaMs / 100) * 50));
 
   const handleContinue = () => {
     if (hasNextLesson) {
@@ -158,21 +174,55 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 grid grid-cols-2 gap-2 min-w-[160px]">
-              <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-col items-center">
-                <Award className="w-3.5 h-3.5 text-amber-400 mb-0.5" />
-                <span className="text-lg font-black text-white tabular-nums">
-                  {stats.score}
-                </span>
-                <span className="text-[10px] text-slate-400">Skor</span>
+            <div className="flex-1 flex flex-col gap-1.5 min-w-[160px]">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="px-2 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-col items-center">
+                  <div className="flex items-center gap-1">
+                    <Award className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-base font-black text-white tabular-nums leading-tight">
+                      {stats.score}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400">Skor</span>
+                </div>
+
+                <div className="px-2 py-1.5 rounded-xl bg-slate-900/80 border border-emerald-500/40 flex flex-col items-center">
+                  <div className="flex items-center gap-1">
+                    <Flame className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-base font-black text-emerald-300 tabular-nums leading-tight">
+                      x{stats.maxCombo}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400">Maks Kombo</span>
+                </div>
               </div>
 
-              <div className="p-2 rounded-xl bg-slate-900/80 border border-emerald-500/40 flex flex-col items-center">
-                <Flame className="w-3.5 h-3.5 text-emerald-400 mb-0.5" />
-                <span className="text-lg font-black text-emerald-300 tabular-nums">
-                  x{stats.maxCombo}
-                </span>
-                <span className="text-[10px] text-slate-400">Maks Kombo</span>
+              <div
+                data-testid="micro-timing-bar"
+                className="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-700/70 flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between text-[9px] text-slate-400 font-semibold">
+                  <span>Erken</span>
+                  <span className="text-cyan-300 font-bold tabular-nums">
+                    {microTimingText}
+                  </span>
+                  <span>Geç</span>
+                </div>
+                <div className="relative w-full h-1.5 rounded-full bg-slate-800 overflow-visible">
+                  <div className="absolute left-1/2 -top-0.5 -bottom-0.5 w-0.5 -translate-x-1/2 bg-slate-500/80" />
+                  {meanDeltaMs !== null && (
+                    <div
+                      className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-white shadow ${
+                        Math.abs(meanDeltaMs) <= 15
+                          ? 'bg-emerald-400'
+                          : meanDeltaMs < 0
+                            ? 'bg-amber-400'
+                            : 'bg-orange-400'
+                      }`}
+                      style={{ left: `${needlePct}%` }}
+                    />
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -236,37 +286,49 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
           )}
         </div>
 
-        {/* Right: Large Glowing Circular Hands-Free Action Buttons */}
-        <div className="flex flex-row items-center justify-center gap-2.5 sm:pl-3 sm:border-l sm:border-slate-800/80 shrink-0">
-          <button
-            type="button"
-            data-testid="summary-continue-btn"
-            onClick={handleContinue}
-            className="w-24 h-24 rounded-full bg-amber-400/15 border-2 border-amber-400 hover:bg-amber-400/25 flex flex-col items-center justify-center gap-0.5 text-amber-100 transition cursor-pointer neon-snare-ring"
-          >
-            <ArrowRight className="w-4 h-4 text-amber-300" />
-            <span className="text-[11px] font-extrabold leading-tight text-center px-1">
-              {hasNextLesson ? 'Devam Et' : 'Sonraki / Tekrar'}
-            </span>
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/60 text-[9px] font-black text-amber-200">
-              → SNARE
-            </span>
-          </button>
+        {/* Right: Auto Speed-Up Badge + Large Glowing Circular Hands-Free Action Buttons */}
+        <div className="flex flex-col items-center justify-center gap-2 sm:pl-3 sm:border-l sm:border-slate-800/80 shrink-0">
+          {autoSpeedUpPct !== null && (
+            <div
+              data-testid="auto-speedup-badge"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[10px] font-extrabold whitespace-nowrap"
+            >
+              <Zap className="w-3 h-3 text-amber-300" />
+              <span>Akıllı Hızlandırma: %{autoSpeedUpPct}</span>
+            </div>
+          )}
 
-          <button
-            type="button"
-            data-testid="summary-replay-btn"
-            onClick={onReplay}
-            className="w-24 h-24 rounded-full bg-emerald-400/15 border-2 border-emerald-400 hover:bg-emerald-400/25 flex flex-col items-center justify-center gap-0.5 text-emerald-100 transition cursor-pointer neon-kick-ring"
-          >
-            <RotateCcw className="w-4 h-4 text-emerald-300" />
-            <span className="text-[11px] font-extrabold leading-tight text-center">
-              Tekrar Çal
-            </span>
-            <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-[9px] font-black text-emerald-200">
-              ↻ KICK
-            </span>
-          </button>
+          <div className="flex flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              data-testid="summary-continue-btn"
+              onClick={handleContinue}
+              className="w-24 h-24 rounded-full bg-amber-400/15 border-2 border-amber-400 hover:bg-amber-400/25 flex flex-col items-center justify-center gap-0.5 text-amber-100 transition cursor-pointer neon-snare-ring"
+            >
+              <ArrowRight className="w-4 h-4 text-amber-300" />
+              <span className="text-[11px] font-extrabold leading-tight text-center px-1">
+                {hasNextLesson ? 'Devam Et' : 'Sonraki / Tekrar'}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-400/25 border border-amber-300/60 text-[9px] font-black text-amber-200">
+                → SNARE
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="summary-replay-btn"
+              onClick={onReplay}
+              className="w-24 h-24 rounded-full bg-emerald-400/15 border-2 border-emerald-400 hover:bg-emerald-400/25 flex flex-col items-center justify-center gap-0.5 text-emerald-100 transition cursor-pointer neon-kick-ring"
+            >
+              <RotateCcw className="w-4 h-4 text-emerald-300" />
+              <span className="text-[11px] font-extrabold leading-tight text-center">
+                Tekrar Çal
+              </span>
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-400/25 border border-emerald-300/60 text-[9px] font-black text-emerald-200">
+                ↻ KICK
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </ModalShell>

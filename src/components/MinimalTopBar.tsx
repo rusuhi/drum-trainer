@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BarChart3,
   Bluetooth,
   ChevronLeft,
   ChevronRight,
@@ -30,6 +31,7 @@ export interface MinimalTopBarProps {
   onOpenPauseMenu: () => void;
   onOpenMidiSetup: () => void;
   onOpenLessonLibrary: () => void;
+  onOpenAnalytics?: () => void;
   onResumeOrStart: () => void;
   onWatchAndListen: () => void;
 }
@@ -98,6 +100,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
   onOpenPauseMenu,
   onOpenMidiSetup,
   onOpenLessonLibrary,
+  onOpenAnalytics,
   onResumeOrStart,
   onWatchAndListen,
 }) => {
@@ -156,7 +159,7 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             </button>
             <span
               data-testid="topbar-lesson-title"
-              className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[120px] sm:max-w-[220px]"
+              className="text-xs sm:text-sm font-bold text-slate-100 truncate max-w-[120px] sm:max-w-[185px] lg:max-w-[240px]"
               title={activeLesson.title}
             >
               {activeLesson.title}
@@ -182,8 +185,8 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
           </span>
         </div>
 
-        {/* Right: Quick Play/Watch (when free/paused), BLE/USB badge, Lesson selector, Accuracy & Combo */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Right: Quick Play/Watch (when free/paused), Analytics, BLE/USB badge, Lesson selector, Accuracy & Combo */}
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
           {showQuickPlay && (
             <div className="flex items-center gap-1">
               <button
@@ -208,6 +211,20 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
                 </button>
               )}
             </div>
+          )}
+
+          {onOpenAnalytics && (
+            <button
+              type="button"
+              data-testid="analytics-btn"
+              onClick={onOpenAnalytics}
+              aria-label="Gelişim Analitiği"
+              title="Gelişim Analitiği"
+              className="h-7 px-2 rounded-lg bg-slate-900/80 border border-slate-700/80 hover:border-cyan-400/60 flex items-center gap-1 text-[11px] font-semibold text-slate-200 transition cursor-pointer shrink-0"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="hidden lg:inline">Gelişim</span>
+            </button>
           )}
 
           <button

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 
 describe('builtInLessons', () => {
-  it('provides exactly 24 progressive Drumeo Method lessons with unique IDs and 12 Temel lessons starting at 55 BPM', () => {
-    expect(BUILT_IN_LESSONS).toHaveLength(24);
+  it('provides exactly 27 progressive Drumeo Method + Rudiment lessons with unique IDs and 12 Temel lessons starting at 55 BPM', () => {
+    expect(BUILT_IN_LESSONS).toHaveLength(27);
     expect(BUILT_IN_LESSONS[0].id).toBe('lesson-01-snare-ikilik');
     expect(BUILT_IN_LESSONS[0].bpm).toBe(55);
 
@@ -11,7 +11,7 @@ describe('builtInLessons', () => {
     expect(temelLessons).toHaveLength(12);
 
     const ids = new Set(BUILT_IN_LESSONS.map((l) => l.id));
-    expect(ids.size).toBe(24);
+    expect(ids.size).toBe(27);
   });
 
   it('ensures every lesson has valid metadata and all note beats within totalMeasures', () => {
@@ -103,5 +103,29 @@ describe('builtInLessons', () => {
         expect(interOnsetIntervals.has(interval)).toBe(true);
       }
     }
+  });
+
+  it('includes 3 Teknik rudiment lessons (25-27) with accent and ghost dynamics', () => {
+    const l25 = BUILT_IN_LESSONS[24];
+    const l26 = BUILT_IN_LESSONS[25];
+    const l27 = BUILT_IN_LESSONS[26];
+
+    expect(l25?.id).toBe('lesson-25-rudiment-single-stroke');
+    expect(l25?.category).toBe('Teknik');
+    expect(l25?.bpm).toBe(70);
+    expect(l25?.notes.some((n) => n.dynamic === 'accent')).toBe(true);
+
+    expect(l26?.id).toBe('lesson-26-rudiment-double-stroke');
+    expect(l26?.category).toBe('Teknik');
+    expect(l26?.bpm).toBe(65);
+    expect(l26?.notes.some((n) => n.dynamic === 'accent')).toBe(true);
+    expect(l26?.notes.some((n) => n.dynamic === 'normal')).toBe(true);
+
+    expect(l27?.id).toBe('lesson-27-rudiment-paradiddle');
+    expect(l27?.category).toBe('Teknik');
+    expect(l27?.bpm).toBe(68);
+    expect(l27?.notes.some((n) => n.dynamic === 'accent')).toBe(true);
+    expect(l27?.notes.some((n) => n.dynamic === 'ghost')).toBe(true);
+    expect(l27?.notes.some((n) => n.dynamic === 'normal')).toBe(true);
   });
 });

@@ -360,4 +360,221 @@ describe('practiceEngine', () => {
     expect(earlyCountInHit?.grade).toBe('perfect');
     expect(earlyCountInHit?.deltaMs).toBe(-30);
   });
+
+  it('records micro-timing deltas only on non-miss hits and clamps Wait Mode deltas to [-150, 150]', () => {
+    const notes: LessonNote[] = [
+      { id: 'n0', beat: 0, voice: 'kick' },
+      { id: 'n1', beat: 1, voice: 'snare' },
+      { id: 'n2', beat: 2, voice: 'snare' },
+    ];
+    const engine = createPracticeEngine(makeLesson(notes, { totalMeasures: 1 }), {
+      waitMode: false,
+    });
+
+    engine.start(0);
+    engine.tick(4000); // beat 0 = 4000ms
+    engine.registerHit(makeHit('kick', 3980)); // -20ms
+    engine.tick(5040); // beat 1 = 5000ms
+    engine.registerHit(makeHit('snare', 5040)); // +40ms
+    // Miss n2 at beat 2 (6000ms) by ticking past 6150ms
+    const afterMiss = engine.tick(6200);
+    expect(afterMiss.judgedNoteGrades.n2).toBe('miss');
+    expect(afterMiss.stats.timingDeltasMs).toEqual([-20, 40]);
+    expect(afterMiss.stats.meanDeltaMs).toBe(10);
+    expect(afterMiss.stats.perPad.kick.deltaSumMs).toBe(-20);
+    expect(afterMiss.stats.perPad.kick.deltaCount).toBe(1);
+    expect(afterMiss.stats.perPad.snare.deltaSumMs).toBe(40);
+    expect(afterMiss.stats.perPad.snare.deltaCount).toBe(1);
+
+    // Wait Mode multi-second pause clamps delta to 150ms
+    const waitEngine = createPracticeEngine(
+      makeLesson([{ id: 'w0', beat: 0, voice: 'snare' }], { totalMeasures: 1 }),
+      { waitMode: true },
+    );
+    waitEngine.start(0);
+    expect(waitEngine.tick(4000).phase).toBe('waiting');
+    waitEngine.tick(9000); // 5 seconds later
+    const waitHit = waitEngine.registerHit(makeHit('snare', 9000));
+    expect(waitHit?.grade).toBe('late');
+    const waitSnap = waitEngine.getSnapshot();
+    expect(waitSnap.stats.timingDeltasMs).toEqual([150]);
+    expect(waitSnap.stats.meanDeltaMs).toBe(150);
+    expect(waitSnap.stats.perPad.snare.deltaSumMs).toBe(150);
+  });
+
+  it('supports mutedPads: skips totals, misses, demo triggers, extraHits, and unblocks Wait Mode even from pause', () => {
+    const notes: LessonNote[] = [
+      { id: 'k1', beat: 0, voice: 'kick' },
+      { id: 's1', beat: 0, voice: 'snare' },
+      { id: 'k2', beat: 1, voice: 'kick' },
+    ];
+    const engine = createPracticeEngine(makeLesson(notes, { totalMeasures: 1 }), {
+      waitMode: false,
+      mutedPads: ['kick'],
+    });
+
+    engine.start(0);
+    engine.tick(4000);
+    // Hitting a muted pad returns null and does NOT increment extraHits
+    expect(engine.registerHit(makeHit('kick', 4000))).toBeNull();
+    expect(engine.getSnapshot().stats.extraHits).toBe(0);
+
+    // Hit snare normally; advance to end -> muted kick notes never become miss or enter total
+    expect(engine.registerHit(makeHit('snare', 4000))?.grade).toBe('perfect');
+    const endSnap = engine.tick(8000);
+    expect(endSnap.phase).toBe('completed');
+    expect(endSnap.stats.counts.miss).toBe(0);
+    expect(endSnap.stats.perPad.kick.total).toBe(0);
+    expect(endSnap.stats.perPad.snare.total).toBe(1);
+    expect(endSnap.stats.accuracy).toBe(100);
+
+    // Demo mode skips muted pads
+    const demoSpy = vi.fn();
+    const demoEngine = createPracticeEngine(makeLesson(notes, { totalMeasures: 1 }), {
+      mutedPads: ['kick'],
+      onDemoTrigger: demoSpy,
+    });
+    demoEngine.start(0, { demo: true });
+    demoEngine.tick(8000);
+    expect(demoSpy).toHaveBeenCalledTimes(1);
+    expect(demoSpy).toHaveBeenCalledWith(notes[1]);
+
+    // Wait Mode: muting waiting pads directly unblocks waiting -> playing
+    const waitEngine = createPracticeEngine(
+      makeLesson([{ id: 'only-kick', beat: 1, voice: 'kick' }], { totalMeasures: 1 }),
+      { waitMode: true },
+    );
+    waitEngine.start(0);
+    expect(waitEngine.tick(5000).phase).toBe('waiting');
+    waitEngine.setMutedPads(['kick']);
+    const unblocked = waitEngine.getSnapshot();
+    expect(unblocked.phase).toBe('playing');
+    expect(unblocked.waitingNoteIds).toEqual([]);
+    expect(unblocked.waitingPadIds).toEqual([]);
+
+    // Wait Mode while paused (PauseMenuModal open): muting the remaining waiting pad
+    // clears waitingNoteIds/waitingPadIds and resumes cleanly to 'playing'
+    const pausedWaitEngine = createPracticeEngine(
+      makeLesson(
+        [
+          { id: 'c-kick', beat: 1, voice: 'kick' },
+          { id: 'c-snare', beat: 1, voice: 'snare' },
+        ],
+        { totalMeasures: 1 },
+      ),
+      { waitMode: true },
+    );
+    pausedWaitEngine.start(0);
+    expect(pausedWaitEngine.tick(5000).phase).toBe('waiting');
+    pausedWaitEngine.pause(5100);
+    expect(pausedWaitEngine.getSnapshot().phase).toBe('paused');
+    pausedWaitEngine.setMutedPads(['kick', 'snare']);
+    expect(pausedWaitEngine.getSnapshot().waitingNoteIds).toEqual([]);
+    expect(pausedWaitEngine.getSnapshot().waitingPadIds).toEqual([]);
+    pausedWaitEngine.resume(6000);
+    expect(pausedWaitEngine.getSnapshot().phase).toBe('playing');
+  });
+
+  it('evaluates ghost and accent dynamics with +15 bonus while preserving normal/undefined scores', () => {
+    const notes: LessonNote[] = [
+      { id: 'g-ok', beat: 0, voice: 'snare', dynamic: 'ghost' },
+      { id: 'g-loud', beat: 1, voice: 'snare', dynamic: 'ghost' },
+      { id: 'a-ok', beat: 2, voice: 'snare', dynamic: 'accent' },
+      { id: 'a-soft', beat: 3, voice: 'snare', dynamic: 'accent' },
+      { id: 'n-norm', beat: 4, voice: 'snare', dynamic: 'normal' },
+      { id: 'n-undef', beat: 5, voice: 'snare', accent: true },
+    ];
+    const engine = createPracticeEngine(makeLesson(notes, { totalMeasures: 2 }), {
+      waitMode: false,
+    });
+
+    engine.start(0);
+    engine.tick(4000); // beat 0 = 4000ms
+
+    // Ghost matched (<= 65): 100 + 15 = 115
+    const r0 = engine.registerHit(makeHit('snare', 4000, 65));
+    expect(r0?.dynamicFeedback).toBe('matched');
+    expect(engine.getSnapshot().stats.score).toBe(115);
+
+    // Ghost too loud (> 65): 100 + 0 = 215, tip set
+    engine.tick(5000);
+    const r1 = engine.registerHit(makeHit('snare', 5000, 66));
+    expect(r1?.dynamicFeedback).toBe('too_loud');
+    expect(engine.getSnapshot().lastCoachTip).toBe('Hafif vur (Ghost Note)');
+    expect(engine.getSnapshot().stats.score).toBe(215);
+
+    // Accent matched (>= 85): 100 + 15 = 330
+    engine.tick(6000);
+    const r2 = engine.registerHit(makeHit('snare', 6000, 85));
+    expect(r2?.dynamicFeedback).toBe('matched');
+    expect(engine.getSnapshot().lastCoachTip).toBeNull();
+    expect(engine.getSnapshot().stats.score).toBe(330);
+
+    // Accent too soft (< 85): 100 + 0 = 430, tip set
+    engine.tick(7000);
+    const r3 = engine.registerHit(makeHit('snare', 7000, 84));
+    expect(r3?.dynamicFeedback).toBe('too_soft');
+    expect(engine.getSnapshot().lastCoachTip).toBe('Güçlü vur (Accent)');
+    expect(engine.getSnapshot().stats.score).toBe(430);
+
+    // Normal dynamic: no dynamicFeedback, no +15 bonus (100 pts)
+    engine.tick(8000);
+    const r4 = engine.registerHit(makeHit('snare', 8000, 120));
+    expect(r4?.dynamicFeedback).toBeUndefined();
+    expect(engine.getSnapshot().stats.score).toBe(530);
+
+    // Undefined dynamic (even with legacy accent: true): no dynamicFeedback, no +15 bonus (100 pts)
+    engine.tick(9000);
+    const r5 = engine.registerHit(makeHit('snare', 9000, 120));
+    expect(r5?.dynamicFeedback).toBeUndefined();
+    expect(engine.getSnapshot().stats.score).toBe(630);
+  });
+
+  it('applies gapClickMode (3+1 and 2+2) and fires onBackingBeat independently of metronomeEnabled', () => {
+    const metronomeBeats: number[] = [];
+    const backingBeats: Array<{ m: number; b: number }> = [];
+
+    const engine = createPracticeEngine(makeLesson([], { totalMeasures: 4 }), {
+      gapClickMode: '3+1',
+      metronomeEnabled: true,
+      onMetronomeBeat: (beatIndex) => metronomeBeats.push(beatIndex),
+      onBackingBeat: (m, b) => backingBeats.push({ m, b }),
+    });
+
+    engine.start(0);
+    // Count-in: beats -4..-1 trigger metronome, NOT backingBeat
+    engine.tick(3999);
+    expect(metronomeBeats).toEqual([-4, -3, -2, -1]);
+    expect(backingBeats).toEqual([]);
+
+    // Play all 4 measures (16 beats, up to 19999ms)
+    // Measure 3 (beats 12..15) is silenced by '3+1'
+    engine.tick(19999);
+    expect(metronomeBeats).toEqual([
+      -4, -3, -2, -1,
+      0, 1, 2, 3,
+      4, 5, 6, 7,
+      8, 9, 10, 11,
+    ]);
+    expect(backingBeats.map((x) => x.m)).toEqual([
+      0, 0, 0, 0,
+      1, 1, 1, 1,
+      2, 2, 2, 2,
+    ]);
+
+    // Test '2+2' with metronomeEnabled: false -> onBackingBeat STILL fires on measures 0 & 1, silenced on 2 & 3
+    const met2: number[] = [];
+    const back2: Array<{ m: number; b: number }> = [];
+    const engine2 = createPracticeEngine(makeLesson([], { totalMeasures: 4 }), {
+      gapClickMode: '2+2',
+      metronomeEnabled: false,
+      onMetronomeBeat: (beatIndex) => met2.push(beatIndex),
+      onBackingBeat: (m, b) => back2.push({ m, b }),
+    });
+    engine2.start(0);
+    engine2.tick(19999);
+    // Only count-in beats (-4..-1) call onMetronomeBeat when metronomeEnabled is false
+    expect(met2).toEqual([-4, -3, -2, -1]);
+    expect(back2.map((x) => x.m)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+  });
 });

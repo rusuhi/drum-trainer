@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Eye, Play, Smartphone, X } from 'lucide-react';
+import { AnalyticsModal } from './components/AnalyticsModal';
 import { Csd15DrumKit } from './components/Csd15DrumKit';
 import { LessonLibraryModal } from './components/LessonLibraryModal';
 import { MidiSetupModal } from './components/MidiSetupModal';
@@ -8,6 +9,7 @@ import { PauseMenuModal } from './components/PauseMenuModal';
 import { RhythmGridCanvas } from './components/RhythmGridCanvas';
 import { SessionSummaryModal } from './components/SessionSummaryModal';
 import { StaffNotationCanvas } from './components/StaffNotationCanvas';
+import { StepSequencerModal } from './components/StepSequencerModal';
 import { WaterfallCanvas } from './components/WaterfallCanvas';
 import { useDrumTrainer } from './hooks/useDrumTrainer';
 import { useWakeLock } from './hooks/useWakeLock';
@@ -26,6 +28,8 @@ export const App: React.FC = () => {
 
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
   const [midiModalOpen, setMidiModalOpen] = useState(false);
+  const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
+  const [sequencerModalOpen, setSequencerModalOpen] = useState(false);
   const [summaryDismissed, setSummaryDismissed] = useState(false);
   const [isPortraitNarrow, setIsPortraitNarrow] = useState(checkPortraitNarrow);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
@@ -33,8 +37,16 @@ export const App: React.FC = () => {
 
   const { setOverlayModalOpen } = trainer;
   useEffect(() => {
-    setOverlayModalOpen(lessonModalOpen || midiModalOpen);
-  }, [lessonModalOpen, midiModalOpen, setOverlayModalOpen]);
+    setOverlayModalOpen(
+      lessonModalOpen || midiModalOpen || analyticsModalOpen || sequencerModalOpen,
+    );
+  }, [
+    analyticsModalOpen,
+    lessonModalOpen,
+    midiModalOpen,
+    sequencerModalOpen,
+    setOverlayModalOpen,
+  ]);
 
   useEffect(() => {
     if (snapshot.phase !== 'completed' && guidedStage !== 'summary') {
@@ -189,6 +201,7 @@ export const App: React.FC = () => {
         onOpenPauseMenu={() => trainer.setPauseMenuOpen(true)}
         onOpenMidiSetup={() => setMidiModalOpen(true)}
         onOpenLessonLibrary={() => setLessonModalOpen(true)}
+        onOpenAnalytics={() => setAnalyticsModalOpen(true)}
         onResumeOrStart={handleResumeOrStart}
         onWatchAndListen={handleWatchAndListen}
       />
@@ -346,6 +359,12 @@ export const App: React.FC = () => {
         volume={trainer.volume}
         guidedFlowEnabled={trainer.guidedFlowEnabled}
         muteUserHitSynthOnMidi={trainer.muteUserHitSynthOnMidi}
+        autoSpeedUpEnabled={trainer.autoSpeedUpEnabled}
+        gapClickMode={trainer.gapClickMode}
+        backingTrackEnabled={trainer.backingTrackEnabled}
+        backingTrackVolume={trainer.backingTrackVolume}
+        activeLessonPadIds={trainer.activeLessonPadIds}
+        handsFreePauseEnabled={trainer.handsFreePauseEnabled}
         onResume={() => trainer.setPauseMenuOpen(false)}
         onReplay={handleRestart}
         onWatchAndListen={handleWatchAndListen}
@@ -368,6 +387,11 @@ export const App: React.FC = () => {
         }
         onToggleMuteUserHitSynthOnMidi={trainer.setMuteUserHitSynthOnMidi}
         onVolumeChange={trainer.setVolume}
+        onToggleAutoSpeedUp={trainer.setAutoSpeedUpEnabled}
+        onGapClickModeChange={trainer.setGapClickMode}
+        onToggleBackingTrack={trainer.setBackingTrackEnabled}
+        onBackingTrackVolumeChange={trainer.setBackingTrackVolume}
+        onToggleMutePad={trainer.toggleMutePad}
       />
 
       <LessonLibraryModal
@@ -379,6 +403,10 @@ export const App: React.FC = () => {
         onSelectLesson={(id) => trainer.selectLesson(id)}
         onImportMidi={trainer.importMidiFile}
         onDeleteLesson={trainer.removeImportedLesson}
+        onOpenSequencer={() => {
+          setLessonModalOpen(false);
+          setSequencerModalOpen(true);
+        }}
       />
 
       <MidiSetupModal
@@ -400,6 +428,11 @@ export const App: React.FC = () => {
         onResetDefaults={trainer.resetMidiDefaults}
         muteUserHitSynthOnMidi={trainer.muteUserHitSynthOnMidi}
         onToggleMuteUserHitSynthOnMidi={trainer.setMuteUserHitSynthOnMidi}
+        calibrationState={trainer.calibrationState}
+        onStartCalibration={trainer.startLatencyCalibration}
+        onCancelCalibration={trainer.cancelLatencyCalibration}
+        handsFreePauseEnabled={trainer.handsFreePauseEnabled}
+        onToggleHandsFreePause={trainer.setHandsFreePauseEnabled}
       />
 
       <SessionSummaryModal
@@ -408,8 +441,25 @@ export const App: React.FC = () => {
         lesson={activeLesson}
         stats={snapshot.stats}
         hasNextLesson={nextLesson !== null}
+        autoSpeedUpPct={trainer.lastAutoSpeedUpPct}
         onReplay={handleReplayFromSummary}
         onNextLesson={handleNextLesson}
+      />
+
+      <StepSequencerModal
+        open={sequencerModalOpen}
+        onClose={() => setSequencerModalOpen(false)}
+        onCreateLesson={(lesson) => {
+          setSummaryDismissed(false);
+          trainer.createCustomLesson(lesson);
+        }}
+      />
+
+      <AnalyticsModal
+        open={analyticsModalOpen}
+        onClose={() => setAnalyticsModalOpen(false)}
+        analytics={trainer.analytics}
+        onResetAnalytics={trainer.resetAnalytics}
       />
     </div>
   );

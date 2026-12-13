@@ -11,11 +11,21 @@ import {
 } from 'lucide-react';
 import type {
   DrumVoice,
+  LatencyCalibrationState,
   MidiAdapterStatus,
   MidiMappingConfig,
   RawMidiMonitorEntry,
 } from '../types/drum';
 import { ModalShell } from './ModalShell';
+
+const DEFAULT_CALIBRATION_STATE: LatencyCalibrationState = {
+  active: false,
+  beatIndex: 0,
+  totalBeats: 8,
+  hitsCount: 0,
+  measuredOffsetMs: null,
+  statusText: null,
+};
 
 export interface MidiSetupModalProps {
   open: boolean;
@@ -36,6 +46,11 @@ export interface MidiSetupModalProps {
   onResetDefaults: () => void;
   muteUserHitSynthOnMidi?: boolean;
   onToggleMuteUserHitSynthOnMidi?: (mute: boolean) => void;
+  calibrationState?: LatencyCalibrationState;
+  onStartCalibration?: () => void;
+  onCancelCalibration?: () => void;
+  handsFreePauseEnabled?: boolean;
+  onToggleHandsFreePause?: (enabled: boolean) => void;
 }
 
 const VOICE_LIST: Array<{ voice: DrumVoice; label: string }> = [
@@ -81,6 +96,11 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
   onResetDefaults,
   muteUserHitSynthOnMidi = true,
   onToggleMuteUserHitSynthOnMidi,
+  calibrationState = DEFAULT_CALIBRATION_STATE,
+  onStartCalibration,
+  onCancelCalibration,
+  handsFreePauseEnabled = true,
+  onToggleHandsFreePause,
 }) => {
   const [scanAllDevices, setScanAllDevices] = useState(false);
   const [selectedPortId, setSelectedPortId] = useState<string>('');
@@ -481,6 +501,52 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                     vuruşlarınız erken algılanıyorsa artı (+ ms) değer seçin.
                   </p>
                 )}
+
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {calibrationState.active ? (
+                    <button
+                      type="button"
+                      data-testid="cancel-calibration-btn"
+                      onClick={() => onCancelCalibration?.()}
+                      className="w-full py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 font-bold text-xs transition cursor-pointer"
+                    >
+                      Kalibrasyonu İptal Et
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="start-calibration-btn"
+                      onClick={() => onStartCalibration?.()}
+                      className="w-full py-2 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 font-bold text-xs transition cursor-pointer"
+                    >
+                      Otomatik Kalibrasyon (8 Vuruş)
+                    </button>
+                  )}
+
+                  <div
+                    data-testid="calibration-status"
+                    className="p-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex flex-col gap-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-200">
+                        {calibrationState.active
+                          ? `Vuruş: ${calibrationState.beatIndex}/${calibrationState.totalBeats}`
+                          : calibrationState.measuredOffsetMs !== null
+                            ? `Ölçülen Ofset: ${calibrationState.measuredOffsetMs > 0 ? `+${calibrationState.measuredOffsetMs}` : calibrationState.measuredOffsetMs} ms`
+                            : 'Otomatik Kalibrasyon Hazır'}
+                      </span>
+                      <span className="tabular-nums text-cyan-300 font-semibold">
+                        {calibrationState.active || calibrationState.hitsCount > 0
+                          ? `Algılanan: ${calibrationState.hitsCount}`
+                          : `${calibrationState.beatIndex}/${calibrationState.totalBeats}`}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      {calibrationState.statusText ??
+                        '90 BPM metronom eşliğinde 8 kez vurarak BLE gecikmesini otomatik hesaplayın.'}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <label className="flex items-center justify-between gap-2 cursor-pointer">
@@ -499,7 +565,7 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-slate-800/80">
+          <div className="pt-2.5 border-t border-slate-800/80 flex flex-col gap-2.5">
             <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">
               <div>
                 <span className="text-slate-100 font-semibold block">
@@ -518,6 +584,26 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                   onToggleMuteUserHitSynthOnMidi?.(e.target.checked)
                 }
                 className="accent-emerald-400 w-4 h-4 shrink-0"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">
+              <div>
+                <span className="text-slate-100 font-semibold block">
+                  Duraklatma Menüsünde Bagetle Kontrol (Tom1/2/3, Crash, Snare, Kick)
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Duraklatma menüsü açıkken pad vuruşlarıyla tempo, sonraki ders ve devam komutlarını yönetin.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="handsfree-pause-toggle"
+                checked={handsFreePauseEnabled}
+                onChange={(e) =>
+                  onToggleHandsFreePause?.(e.target.checked)
+                }
+                className="accent-cyan-400 w-4 h-4 shrink-0"
               />
             </label>
           </div>

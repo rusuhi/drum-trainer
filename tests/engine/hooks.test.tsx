@@ -2,9 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Capacitor } from '@capacitor/core';
 import { BleClient } from '@capacitor-community/bluetooth-le';
+import * as backingTrackSynthModule from '../../src/audio/backingTrackSynth';
 import * as drumSynthModule from '../../src/audio/drumSynth';
 import { useDrumTrainer } from '../../src/hooks/useDrumTrainer';
 import { useWakeLock } from '../../src/hooks/useWakeLock';
+import type { Lesson } from '../../src/types/drum';
 
 const mockAudioResume = vi.fn().mockResolvedValue(undefined);
 
@@ -126,10 +128,10 @@ describe('useDrumTrainer', () => {
     vi.restoreAllMocks();
   });
 
-  it('initializes with 24 built-in lessons, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
+  it('initializes with 27 built-in lessons, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
     const { result, unmount } = renderHook(() => useDrumTrainer());
 
-    expect(result.current.lessons).toHaveLength(24);
+    expect(result.current.lessons).toHaveLength(27);
     expect(result.current.activeLesson.id).toBe('lesson-01-snare-ikilik');
 
     // Open Hi-Hat sets isOpenHiHat=true on hihat pad
@@ -614,6 +616,436 @@ describe('useDrumTrainer', () => {
     expect(result.current.guidedFlowEnabled).toBe(false);
     expect(result.current.guidedStage).toBe('free');
     expect(result.current.snapshot.phase).toBe('idle');
+
+    unmount();
+  });
+
+  it('runs 8-beat BLE latency calibration at 90 BPM, applies median offset, and supports cancel', async () => {
+    vi.useFakeTimers();
+
+    const mockBacking: backingTrackSynthModule.BackingTrackSynth = {
+      resume: vi.fn().mockResolvedValue(undefined),
+      setVolume: vi.fn(),
+      setEnabled: vi.fn(),
+      scheduleBeat: vi.fn(),
+      stopAll: vi.fn(),
+      dispose: vi.fn(),
+    };
+    vi.spyOn(backingTrackSynthModule, 'createBackingTrackSynth').mockReturnValue(
+      mockBacking,
+    );
+
+    const mockPort: {
+      id: string;
+      name: string;
+      onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
+    } = {
+      id: 'usb-cal-test',
+      name: 'Test USB Drum',
+      onmidimessage: null,
+    };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue({
+        inputs: new Map([['usb-cal-test', mockPort]]),
+        onstatechange: null,
+      }),
+    });
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+    await act(async () => {
+      await result.current.connectUsb('usb-cal-test');
+    });
+
+    // Start an active session so we verify calibration pauses it & stops backing track
+    act(() => {
+      result.current.startYourTurn();
+    });
+    expect(result.current.snapshot.phase).toBe('count_in');
+
+    vi.mocked(mockBacking.stopAll).mockClear();
+
+    act(() => {
+      result.current.startLatencyCalibration();
+    });
+
+    expect(result.current.calibrationState.active).toBe(true);
+    expect(result.current.calibrationState.totalBeats).toBe(8);
+    expect(result.current.snapshot.phase).toBe('paused');
+    expect(mockBacking.stopAll).toHaveBeenCalled();
+
+    // Schedule: beat i fires at Math.round(i * 666.67) ms.
+    // Simulate 8 hits (warmup 0..1 + valid 2..7), each +40ms after its beat.
+    for (let i = 0; i < 8; i += 1) {
+      const beatTime = Math.round(i * 666.67);
+      const hitTarget = beatTime + 40;
+      const stepMs = hitTarget - performance.now();
+      act(() => {
+        if (stepMs > 0) {
+          vi.advanceTimersByTime(stepMs);
+        }
+        mockPort.onmidimessage?.({
+          data: new Uint8Array([0x99, 38, 100]),
+          timeStamp: performance.now(),
+        });
+      });
+    }
+
+    expect(result.current.calibrationState.hitsCount).toBe(8);
+    // Calibration hits must NOT be forwarded to engine stats
+    expect(result.current.snapshot.stats.extraHits).toBe(0);
+
+    // Advance past 8th beat + 250ms finalize window
+    const finalizeAt = Math.round(7 * 666.67) + 250;
+    const remaining = finalizeAt - performance.now() + 10;
+    act(() => {
+      vi.advanceTimersByTime(remaining);
+    });
+
+    expect(result.current.calibrationState.active).toBe(false);
+    expect(result.current.calibrationState.measuredOffsetMs).toBe(-40);
+    expect(result.current.midiConfig.latencyOffsetMs).toBe(-40);
+    expect(result.current.calibrationState.statusText).toContain('-40 ms');
+
+    // Insufficient hits (< 3 valid after discarding 2 warmup) keeps offset unchanged
+    act(() => {
+      result.current.startLatencyCalibration();
+      vi.advanceTimersByTime(50);
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 38, 100]),
+        timeStamp: performance.now(),
+      });
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+    expect(result.current.calibrationState.measuredOffsetMs).toBeNull();
+    expect(result.current.midiConfig.latencyOffsetMs).toBe(-40);
+
+    // Cancel clears pending timers and leaves offset untouched
+    act(() => {
+      result.current.startLatencyCalibration();
+      vi.advanceTimersByTime(500);
+      result.current.cancelLatencyCalibration();
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.midiConfig.latencyOffsetMs).toBe(-40);
+
+    unmount();
+  });
+
+  it('auto-speeds up by +5% after 2 consecutive >=90% completions and resets streak & badge', async () => {
+    vi.useFakeTimers();
+
+    const mockPort: {
+      id: string;
+      name: string;
+      onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
+    } = {
+      id: 'usb-speedup-test',
+      name: 'Test USB Drum',
+      onmidimessage: null,
+    };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue({
+        inputs: new Map([['usb-speedup-test', mockPort]]),
+        onstatechange: null,
+      }),
+    });
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+    await act(async () => {
+      await result.current.connectUsb('usb-speedup-test');
+    });
+
+    act(() => {
+      result.current.setGuidedFlowEnabled(false);
+      result.current.setAutoSpeedUpEnabled(true);
+    });
+
+    const playLesson1To100Pct = () => {
+      const notes = [...result.current.activeLesson.notes].sort(
+        (a, b) => a.beat - b.beat,
+      );
+      const scale = result.current.snapshot.tempoScale;
+      const beatMs = 60_000 / (result.current.activeLesson.bpm * scale);
+      act(() => {
+        result.current.startYourTurn();
+      });
+      const startMs = performance.now();
+      for (const note of notes) {
+        const targetMs = startMs + (4 + note.beat) * beatMs;
+        const delta = Math.max(0, Math.round(targetMs - performance.now()));
+        act(() => {
+          vi.advanceTimersByTime(delta);
+          mockPort.onmidimessage?.({
+            data: new Uint8Array([0x99, 38, 100]),
+            timeStamp: performance.now(),
+          });
+        });
+      }
+      // Advance past totalBeats (16) so engine enters completed
+      act(() => {
+        vi.advanceTimersByTime(Math.round(4 * beatMs));
+      });
+    };
+
+    // 1st completion >= 90%: streak becomes 1, no speed-up yet
+    playLesson1To100Pct();
+    expect(result.current.snapshot.phase).toBe('completed');
+    expect(result.current.snapshot.stats.accuracy).toBe(100);
+    expect(result.current.snapshot.tempoScale).toBe(1);
+    expect(result.current.lastAutoSpeedUpPct).toBeNull();
+    expect(result.current.records['lesson-01-snare-ikilik'].consecutiveHighAccuracy).toBe(
+      1,
+    );
+
+    // 2nd completion >= 90%: bumps tempoScale to 1.05, sets badge 105, resets streak to 0
+    playLesson1To100Pct();
+    expect(result.current.snapshot.phase).toBe('completed');
+    expect(result.current.snapshot.tempoScale).toBe(1.05);
+    expect(result.current.lastAutoSpeedUpPct).toBe(105);
+    expect(result.current.records['lesson-01-snare-ikilik'].consecutiveHighAccuracy).toBe(
+      0,
+    );
+
+    // Starting next session clears lastAutoSpeedUpPct
+    act(() => {
+      result.current.startYourTurn();
+    });
+    expect(result.current.lastAutoSpeedUpPct).toBeNull();
+
+    unmount();
+  });
+
+  it('toggles muted pads, clears on lesson switch, updates gapClickMode, and controls backing track', () => {
+    vi.useFakeTimers();
+    const mockBacking: backingTrackSynthModule.BackingTrackSynth = {
+      resume: vi.fn().mockResolvedValue(undefined),
+      setVolume: vi.fn(),
+      setEnabled: vi.fn(),
+      scheduleBeat: vi.fn(),
+      stopAll: vi.fn(),
+      dispose: vi.fn(),
+    };
+    vi.spyOn(backingTrackSynthModule, 'createBackingTrackSynth').mockReturnValue(
+      mockBacking,
+    );
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    expect(result.current.mutedPads).toEqual([]);
+    expect(result.current.gapClickMode).toBe('off');
+    expect(result.current.backingTrackEnabled).toBe(false);
+    expect(result.current.backingTrackVolume).toBe(0.55);
+
+    act(() => {
+      result.current.toggleMutePad('snare');
+      result.current.toggleMutePad('kick');
+      result.current.setGapClickMode('3+1');
+      result.current.setBackingTrackEnabled(true);
+      result.current.setBackingTrackVolume(0.8);
+    });
+
+    expect(result.current.mutedPads).toEqual(['snare', 'kick']);
+    expect(result.current.snapshot.mutedPads).toEqual(['snare', 'kick']);
+    expect(result.current.gapClickMode).toBe('3+1');
+    expect(result.current.snapshot.gapClickMode).toBe('3+1');
+    expect(result.current.backingTrackEnabled).toBe(true);
+    expect(result.current.backingTrackVolume).toBe(0.8);
+    expect(mockBacking.setEnabled).toHaveBeenCalledWith(true);
+    expect(mockBacking.setVolume).toHaveBeenCalledWith(0.8);
+
+    // Start practice & verify backing resume + scheduleBeat are called on non-count-in beats
+    act(() => {
+      result.current.startYourTurn();
+    });
+    expect(mockBacking.resume).toHaveBeenCalled();
+
+    // Advance past 4-beat count-in @ 55 BPM (~4364ms) into beat 0
+    act(() => {
+      vi.advanceTimersByTime(4600);
+    });
+    expect(mockBacking.scheduleBeat).toHaveBeenCalled();
+
+    // Pause stops backing track
+    vi.mocked(mockBacking.stopAll).mockClear();
+    act(() => {
+      result.current.setPauseMenuOpen(true);
+    });
+    expect(mockBacking.stopAll).toHaveBeenCalled();
+
+    // Clear muted pads manually
+    act(() => {
+      result.current.clearMutedPads();
+    });
+    expect(result.current.mutedPads).toEqual([]);
+    expect(result.current.snapshot.mutedPads).toEqual([]);
+
+    // Switching lesson resets mutedPads automatically
+    act(() => {
+      result.current.toggleMutePad('hihat');
+      result.current.selectLesson('lesson-02-snare-dortluk');
+    });
+    expect(result.current.mutedPads).toEqual([]);
+    expect(result.current.snapshot.mutedPads).toEqual([]);
+
+    unmount();
+    expect(mockBacking.dispose).toHaveBeenCalled();
+  });
+
+  it('creates custom sequencer lessons and tracks/resets practice analytics', () => {
+    vi.useFakeTimers();
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    const customLesson: Lesson = {
+      id: 'custom-seq-1',
+      title: 'Benim Grooveum',
+      description: '16 adımlık özel ritim',
+      category: 'Rock',
+      difficulty: 1,
+      bpm: 100,
+      beatsPerMeasure: 4,
+      beatUnit: 4,
+      totalMeasures: 1,
+      notes: [
+        { id: 'n1', beat: 0, voice: 'kick' },
+        { id: 'n2', beat: 1, voice: 'snare' },
+      ],
+    };
+
+    act(() => {
+      result.current.createCustomLesson(customLesson);
+    });
+
+    expect(result.current.lessons).toHaveLength(28);
+    expect(result.current.activeLesson.id).toBe('custom-seq-1');
+    expect(result.current.activeLesson.isImported).toBe(true);
+
+    // Run custom lesson to completion to record analytics
+    act(() => {
+      result.current.setGuidedFlowEnabled(false);
+      result.current.startYourTurn();
+      // 4-beat count-in + 4 beats @ 100 BPM = 8 * 600ms = 4800ms
+      vi.advanceTimersByTime(5200);
+    });
+
+    expect(result.current.snapshot.phase).toBe('completed');
+    expect(result.current.analytics.totalSessions).toBe(1);
+    expect(result.current.analytics.streakDays).toBe(1);
+    expect(result.current.analytics.totalPracticeSeconds).toBeGreaterThanOrEqual(1);
+    expect(result.current.analytics.perPadStats.kick.miss).toBe(1);
+    expect(result.current.analytics.perPadStats.snare.miss).toBe(1);
+
+    act(() => {
+      result.current.resetAnalytics();
+    });
+    expect(result.current.analytics.totalSessions).toBe(0);
+    expect(result.current.analytics.streakDays).toBe(0);
+    expect(result.current.analytics.totalPracticeSeconds).toBe(0);
+
+    unmount();
+  });
+
+  it('supports extended hands-free pause controls (tom1/tom2/tom3/crash) and suppresses all when disabled', async () => {
+    vi.useFakeTimers();
+
+    const mockPort: {
+      id: string;
+      name: string;
+      onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
+    } = {
+      id: 'usb-hf-pause',
+      name: 'Test USB Drum',
+      onmidimessage: null,
+    };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue({
+        inputs: new Map([['usb-hf-pause', mockPort]]),
+        onstatechange: null,
+      }),
+    });
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+    await act(async () => {
+      await result.current.connectUsb('usb-hf-pause');
+    });
+
+    expect(result.current.handsFreePauseEnabled).toBe(true);
+
+    act(() => {
+      result.current.startYourTurn();
+      result.current.setPauseMenuOpen(true);
+      vi.advanceTimersByTime(400);
+    });
+    expect(result.current.pauseMenuOpen).toBe(true);
+
+    // tom1 (note 48) -> -5% tempo
+    act(() => {
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 48, 100]),
+        timeStamp: performance.now(),
+      });
+    });
+    expect(result.current.snapshot.tempoScale).toBe(0.95);
+    expect(result.current.pauseMenuOpen).toBe(true);
+
+    // tom2 (note 45) after >=350ms -> +5% tempo
+    act(() => {
+      vi.advanceTimersByTime(400);
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 45, 100]),
+        timeStamp: performance.now(),
+      });
+    });
+    expect(result.current.snapshot.tempoScale).toBe(1);
+    expect(result.current.pauseMenuOpen).toBe(true);
+
+    // crash (note 49) after >=350ms -> resumes & closes pause menu
+    act(() => {
+      vi.advanceTimersByTime(400);
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 49, 100]),
+        timeStamp: performance.now(),
+      });
+    });
+    expect(result.current.pauseMenuOpen).toBe(false);
+
+    // tom3 (note 43) -> advances to next lesson and closes pause menu
+    act(() => {
+      result.current.setPauseMenuOpen(true);
+      vi.advanceTimersByTime(400);
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 43, 100]),
+        timeStamp: performance.now(),
+      });
+    });
+    expect(result.current.activeLesson.id).toBe('lesson-02-snare-dortluk');
+    expect(result.current.pauseMenuOpen).toBe(false);
+
+    // Disable handsFreePauseEnabled -> all pause shortcuts suppressed
+    act(() => {
+      result.current.setHandsFreePauseEnabled(false);
+      result.current.startYourTurn();
+      result.current.setPauseMenuOpen(true);
+      vi.advanceTimersByTime(400);
+      for (const note of [38, 36, 48, 45, 43, 49]) {
+        mockPort.onmidimessage?.({
+          data: new Uint8Array([0x99, note, 100]),
+          timeStamp: performance.now(),
+        });
+        vi.advanceTimersByTime(400);
+      }
+    });
+    expect(result.current.handsFreePauseEnabled).toBe(false);
+    expect(result.current.pauseMenuOpen).toBe(true);
+    expect(result.current.snapshot.tempoScale).toBe(1);
+    expect(result.current.activeLesson.id).toBe('lesson-02-snare-dortluk');
 
     unmount();
   });
