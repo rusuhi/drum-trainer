@@ -108,7 +108,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       'Enstrümanları Tanı',
     );
     expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/Kit \/ MIDI/i);
-    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(/65 BPM/i);
+    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(/55 BPM/i);
     expect(screen.getByTestId('hud-accuracy')).toHaveTextContent('100%');
     expect(screen.getByTestId('hud-combo')).toHaveTextContent('x0');
 
@@ -135,7 +135,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     }
 
     expect(screen.getByTestId('pad-snare')).toHaveAttribute('data-lesson-active', 'true');
-    expect(screen.getByTestId('pad-kick')).toHaveAttribute('data-lesson-active', 'true');
+    expect(screen.getByTestId('pad-kick')).toHaveAttribute('data-lesson-active', 'false');
     expect(screen.getByTestId('pad-tom1')).toHaveAttribute('data-lesson-active', 'false');
     expect(screen.getByTestId('intro-target-halo-snare')).toBeInTheDocument();
   });
@@ -187,20 +187,51 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       vi.advanceTimersByTime(600);
     });
 
-    expect(screen.getByTestId('intro-target-halo-kick')).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByTestId('pad-kick'));
-    expect(screen.getByTestId('intro-confirmed-burst-kick')).toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
     const continueBtn = screen.getByTestId('intro-continue-btn');
     expect(continueBtn).toBeInTheDocument();
     fireEvent.click(continueBtn);
 
     expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
       'İzle ve Dinle',
+    );
+  });
+
+  it('removes A-B loop and range sliders from PauseMenuModal and supports volume/tempo steppers and guided flow label', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    const pauseModal = screen.getByTestId('pause-menu-modal');
+    expect(pauseModal).toBeInTheDocument();
+
+    expect(screen.queryByTestId('loop-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Başlangıç Ölçüsü')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Bitiş Ölçüsü')).not.toBeInTheDocument();
+    expect(pauseModal.querySelectorAll('input[type="range"]')).toHaveLength(0);
+
+    expect(screen.getByTestId('volume-value')).toHaveTextContent('85%');
+    fireEvent.click(screen.getByTestId('volume-dec'));
+    expect(screen.getByTestId('volume-value')).toHaveTextContent('75%');
+    fireEvent.click(screen.getByTestId('volume-mute-toggle'));
+    expect(screen.getByTestId('volume-value')).toHaveTextContent('0%');
+    fireEvent.click(screen.getByTestId('volume-mute-toggle'));
+    expect(screen.getByTestId('volume-value')).toHaveTextContent('75%');
+
+    expect(screen.getByTestId('tempo-value')).toHaveTextContent('%100');
+    expect(screen.queryByTestId('tempo-reset')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('tempo-dec'));
+    expect(screen.getByTestId('tempo-value')).toHaveTextContent('%95');
+    fireEvent.click(screen.getByTestId('tempo-reset'));
+    expect(screen.getByTestId('tempo-value')).toHaveTextContent('%100');
+
+    const guidedToggle = screen.getByTestId('guided-flow-toggle');
+    expect(guidedToggle).toHaveTextContent('Rehberli Akış: AÇIK');
+    fireEvent.click(guidedToggle);
+    expect(screen.queryByTestId('pause-menu-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent('Serbest Pratik');
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    expect(screen.getByTestId('guided-flow-toggle')).toHaveTextContent(
+      'Rehberli Akış: KAPALI',
     );
   });
 
@@ -283,8 +314,31 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       /Pede vurun/i,
     );
 
+    const midiModal = screen.getByTestId('midi-setup-modal');
+    expect(midiModal.querySelectorAll('input[type="range"]')).toHaveLength(0);
     expect(screen.getByLabelText('Hi-Hat CC4 Eşiği')).toBeInTheDocument();
     expect(screen.getByLabelText('Gecikme Telafisi ms')).toBeInTheDocument();
+
+    expect(screen.getByTestId('hihat-threshold-value')).toHaveTextContent('64');
+    fireEvent.click(screen.getByTestId('hihat-threshold-dec'));
+    expect(screen.getByTestId('hihat-threshold-value')).toHaveTextContent('60');
+    fireEvent.click(screen.getByTestId('hihat-threshold-reset'));
+    expect(screen.getByTestId('hihat-threshold-value')).toHaveTextContent('64');
+
+    expect(screen.getByTestId('latency-value')).toHaveTextContent('0 ms');
+    fireEvent.click(screen.getByTestId('latency-dec'));
+    expect(screen.getByTestId('latency-value')).toHaveTextContent('-5 ms');
+    fireEvent.click(screen.getByTestId('latency-reset'));
+    expect(screen.getByTestId('latency-value')).toHaveTextContent('0 ms');
+
+    expect(screen.queryByTestId('help-hihat-threshold')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('info-hihat-threshold'));
+    expect(screen.getByTestId('help-hihat-threshold')).toBeInTheDocument();
+
+    expect(screen.queryByTestId('help-latency')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('info-latency'));
+    expect(screen.getByTestId('help-latency')).toBeInTheDocument();
+
     expect(screen.getByTestId('raw-midi-monitor')).toBeInTheDocument();
   });
 

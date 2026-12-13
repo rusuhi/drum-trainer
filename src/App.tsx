@@ -308,7 +308,6 @@ export const App: React.FC = () => {
         onToggleMetronome={() =>
           trainer.setMetronomeEnabled(!snapshot.metronomeEnabled)
         }
-        onLoopRangeChange={trainer.setLoopRange}
         onToggleGuidedFlow={() =>
           trainer.setGuidedFlowEnabled(!trainer.guidedFlowEnabled)
         }

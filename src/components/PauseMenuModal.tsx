@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Bluetooth,
   Eye,
@@ -6,7 +6,6 @@ import {
   ListMusic,
   Music2,
   Play,
-  Repeat,
   RotateCcw,
   Sparkles,
   Timer,
@@ -35,11 +34,6 @@ export interface PauseMenuModalProps {
   onTempoScaleChange: (scale: number) => void;
   onToggleWaitMode: () => void;
   onToggleMetronome: () => void;
-  onLoopRangeChange: (
-    startMeasure: number,
-    endMeasure: number,
-    enabled: boolean,
-  ) => void;
   onToggleGuidedFlow: () => void;
   onToggleMuteUserHitSynthOnMidi: (mute: boolean) => void;
   onVolumeChange: (volume: number) => void;
@@ -62,11 +56,18 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
   onTempoScaleChange,
   onToggleWaitMode,
   onToggleMetronome,
-  onLoopRangeChange,
   onToggleGuidedFlow,
   onToggleMuteUserHitSynthOnMidi,
   onVolumeChange,
 }) => {
+  const lastNonZeroVolumeRef = useRef(0.85);
+
+  useEffect(() => {
+    if (volume > 0.01) {
+      lastNonZeroVolumeRef.current = volume;
+    }
+  }, [volume]);
+
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -79,19 +80,31 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
   if (!open) return null;
 
   const tempoPct = Math.round(snapshot.tempoScale * 100);
-  const measureOptions = Array.from(
-    { length: Math.max(1, activeLesson.totalMeasures) },
-    (_, idx) => idx + 1,
-  );
+  const volumePct = Math.round(volume * 100);
+  const isMuted = volume <= 0.01;
 
-  const handleStartMeasureChange = (nextStart: number) => {
-    const clampedEnd = Math.max(nextStart, snapshot.loopRange.endMeasure);
-    onLoopRangeChange(nextStart, clampedEnd, snapshot.loopRange.enabled);
+  const handleToggleMute = () => {
+    if (isMuted) {
+      const restored = lastNonZeroVolumeRef.current > 0.01
+        ? lastNonZeroVolumeRef.current
+        : 0.85;
+      onVolumeChange(Math.round(restored * 100) / 100);
+    } else {
+      onVolumeChange(0);
+    }
   };
 
-  const handleEndMeasureChange = (nextEnd: number) => {
-    const clampedStart = Math.min(snapshot.loopRange.startMeasure, nextEnd);
-    onLoopRangeChange(clampedStart, nextEnd, snapshot.loopRange.enabled);
+  const stepVolume = (delta: number) => {
+    const next = Math.min(1, Math.max(0, Math.round((volume + delta) * 100) / 100));
+    onVolumeChange(next);
+  };
+
+  const stepTempo = (delta: number) => {
+    const next = Math.min(
+      1.25,
+      Math.max(0.5, Math.round((snapshot.tempoScale + delta) * 100) / 100),
+    );
+    onTempoScaleChange(next);
   };
 
   return (
@@ -192,7 +205,7 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
 
           {/* Compact Settings Strip */}
           <div className="rounded-2xl bg-slate-950/70 border border-slate-800/90 p-3 flex flex-col gap-3">
-            {/* Visual Mode Selector + Volume */}
+            {/* Visual Mode Selector */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-400 mr-1">
@@ -240,202 +253,174 @@ export const PauseMenuModal: React.FC<PauseMenuModalProps> = ({
                   </button>
                 </div>
               </div>
-
-              {/* Volume Slider */}
-              <div className="flex items-center gap-2 text-xs">
-                {volume <= 0.01 ? (
-                  <VolumeX className="w-3.5 h-3.5 text-slate-400" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
-                )}
-                <span className="text-[11px] text-slate-400">Ses</span>
-                <input
-                  type="range"
-                  aria-label="Ses Seviyesi"
-                  min={0}
-                  max={100}
-                  value={Math.round(volume * 100)}
-                  onChange={(e) => onVolumeChange(Number(e.target.value) / 100)}
-                  className="w-24 studio-slider cursor-pointer"
-                />
-                <span className="text-[11px] font-semibold text-slate-200 tabular-nums w-8 text-right">
-                  {Math.round(volume * 100)}%
-                </span>
-              </div>
             </div>
 
-            {/* Tempo & A-B Loop */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80 text-[11px]">
+            {/* Volume & Tempo Steppers */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80 text-[11px]">
+              {/* Volume Stepper */}
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-400 font-medium">Tempo</span>
+                <span className="text-slate-400 font-medium mr-0.5">Ses</span>
                 <button
                   type="button"
-                  onClick={() =>
-                    onTempoScaleChange(
-                      Math.max(
-                        0.5,
-                        Math.round((snapshot.tempoScale - 0.05) * 100) / 100,
-                      ),
-                    )
-                  }
-                  className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center font-bold cursor-pointer"
-                  aria-label="Tempo Azalt"
+                  data-testid="volume-mute-toggle"
+                  onClick={handleToggleMute}
+                  aria-pressed={isMuted}
+                  aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                  className={`min-w-[40px] min-h-[40px] rounded-xl border flex items-center justify-center transition cursor-pointer ${
+                    isMuted
+                      ? 'bg-rose-500/20 border-rose-400/60 text-rose-300'
+                      : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-cyan-400'
+                  }`}
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="volume-dec"
+                  onClick={() => stepVolume(-0.1)}
+                  aria-label="Sesi Azalt"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
                 >
                   -
                 </button>
-                <input
-                  type="range"
-                  aria-label="Tempo Ölçeği"
-                  min={50}
-                  max={125}
-                  step={5}
-                  value={tempoPct}
-                  onChange={(e) =>
-                    onTempoScaleChange(Number(e.target.value) / 100)
-                  }
-                  className="w-24 studio-slider cursor-pointer"
-                />
+                <span
+                  data-testid="volume-value"
+                  className="font-bold text-slate-100 tabular-nums w-10 text-center"
+                >
+                  {volumePct}%
+                </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    onTempoScaleChange(
-                      Math.min(
-                        1.25,
-                        Math.round((snapshot.tempoScale + 0.05) * 100) / 100,
-                      ),
-                    )
-                  }
-                  className="w-5 h-5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center font-bold cursor-pointer"
-                  aria-label="Tempo Artır"
+                  data-testid="volume-inc"
+                  onClick={() => stepVolume(0.1)}
+                  aria-label="Sesi Artır"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
                 >
                   +
                 </button>
-                <span className="font-bold text-cyan-300 tabular-nums w-9">
-                  %{tempoPct}
-                </span>
               </div>
 
+              {/* Tempo Stepper */}
               <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 font-medium mr-0.5">Tempo</span>
                 <button
                   type="button"
-                  data-testid="loop-toggle"
-                  onClick={() =>
-                    onLoopRangeChange(
-                      snapshot.loopRange.startMeasure,
-                      snapshot.loopRange.endMeasure,
-                      !snapshot.loopRange.enabled,
-                    )
-                  }
-                  aria-pressed={snapshot.loopRange.enabled}
-                  className={`flex items-center gap-1 px-2 py-1 rounded-lg border font-semibold transition cursor-pointer ${
-                    snapshot.loopRange.enabled
-                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
-                  }`}
+                  data-testid="tempo-dec"
+                  onClick={() => stepTempo(-0.05)}
+                  aria-label="Tempo Azalt"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
                 >
-                  <Repeat className="w-3 h-3" />
-                  <span>A-B Döngü</span>
+                  -
                 </button>
-
-                <select
-                  aria-label="Başlangıç Ölçüsü"
-                  value={snapshot.loopRange.startMeasure}
-                  onChange={(e) =>
-                    handleStartMeasureChange(Number(e.target.value))
-                  }
-                  className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200"
+                <span
+                  data-testid="tempo-value"
+                  className="font-bold text-cyan-300 tabular-nums w-11 text-center"
                 >
-                  {measureOptions.map((m) => (
-                    <option key={m} value={m}>
-                      A:{m}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-slate-500">–</span>
-                <select
-                  aria-label="Bitiş Ölçüsü"
-                  value={snapshot.loopRange.endMeasure}
-                  onChange={(e) =>
-                    handleEndMeasureChange(Number(e.target.value))
-                  }
-                  className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200"
+                  %{tempoPct}
+                </span>
+                <button
+                  type="button"
+                  data-testid="tempo-inc"
+                  onClick={() => stepTempo(0.05)}
+                  aria-label="Tempo Artır"
+                  className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
                 >
-                  {measureOptions.map((m) => (
-                    <option key={m} value={m}>
-                      B:{m}
-                    </option>
-                  ))}
-                </select>
+                  +
+                </button>
+                {tempoPct !== 100 && (
+                  <button
+                    type="button"
+                    data-testid="tempo-reset"
+                    onClick={() => onTempoScaleChange(1)}
+                    className="min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 font-bold transition cursor-pointer"
+                  >
+                    100%
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Feature Toggles Row */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
-              <button
-                type="button"
-                data-testid="wait-mode-toggle"
-                onClick={onToggleWaitMode}
-                aria-pressed={snapshot.waitMode}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
-                  snapshot.waitMode
-                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                    : 'bg-slate-900 border-slate-700 text-slate-300'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    snapshot.waitMode ? 'bg-amber-400' : 'bg-slate-500'
+            <div className="flex flex-col gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="wait-mode-toggle"
+                  onClick={onToggleWaitMode}
+                  aria-pressed={snapshot.waitMode}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                    snapshot.waitMode
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
                   }`}
-                />
-                <span>Bekleme Modu</span>
-              </button>
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      snapshot.waitMode ? 'bg-amber-400' : 'bg-slate-500'
+                    }`}
+                  />
+                  <span>Bekleme Modu</span>
+                </button>
 
-              <button
-                type="button"
-                data-testid="metronome-toggle"
-                onClick={onToggleMetronome}
-                aria-pressed={snapshot.metronomeEnabled}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
-                  snapshot.metronomeEnabled
-                    ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
-                    : 'bg-slate-900 border-slate-700 text-slate-300'
-                }`}
-              >
-                <Timer className="w-3 h-3" />
-                <span>Metronom</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="metronome-toggle"
+                  onClick={onToggleMetronome}
+                  aria-pressed={snapshot.metronomeEnabled}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                    snapshot.metronomeEnabled
+                      ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <Timer className="w-3 h-3" />
+                  <span>Metronom</span>
+                </button>
 
-              <button
-                type="button"
-                data-testid="guided-flow-toggle"
-                onClick={onToggleGuidedFlow}
-                aria-pressed={guidedFlowEnabled}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
-                  guidedFlowEnabled
-                    ? 'bg-indigo-500/25 border-indigo-400/70 text-indigo-200'
-                    : 'bg-slate-900 border-slate-700 text-slate-300'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>Rehberli Akış (4 Aşama)</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="guided-flow-toggle"
+                  onClick={onToggleGuidedFlow}
+                  aria-pressed={guidedFlowEnabled}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                    guidedFlowEnabled
+                      ? 'bg-indigo-500/25 border-indigo-400/70 text-indigo-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>
+                    {guidedFlowEnabled
+                      ? 'Rehberli Akış: AÇIK'
+                      : 'Rehberli Akış: KAPALI'}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                data-testid="pause-mute-synth-toggle"
-                onClick={() =>
-                  onToggleMuteUserHitSynthOnMidi(!muteUserHitSynthOnMidi)
-                }
-                aria-pressed={muteUserHitSynthOnMidi}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-semibold transition cursor-pointer ${
-                  muteUserHitSynthOnMidi
-                    ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
-                    : 'bg-slate-900 border-slate-700 text-slate-300'
-                }`}
-              >
-                <VolumeOff className="w-3 h-3" />
-                <span>E-Drum Sessiz Teyit</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="pause-mute-synth-toggle"
+                  onClick={() =>
+                    onToggleMuteUserHitSynthOnMidi(!muteUserHitSynthOnMidi)
+                  }
+                  aria-pressed={muteUserHitSynthOnMidi}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border font-semibold transition cursor-pointer ${
+                    muteUserHitSynthOnMidi
+                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                      : 'bg-slate-900 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <VolumeOff className="w-3 h-3" />
+                  <span>E-Drum Sessiz Teyit</span>
+                </button>
+              </div>
+
+              <p className="text-[11px] text-slate-400">
+                AÇIK: Tanıtım ➔ İzle &amp; Dinle ➔ Senin Sıran akışı • KAPALI: Doğrudan serbest çalma
+              </p>
             </div>
           </div>
         </div>

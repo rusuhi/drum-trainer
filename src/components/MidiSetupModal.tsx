@@ -84,6 +84,18 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
 }) => {
   const [scanAllDevices, setScanAllDevices] = useState(false);
   const [selectedPortId, setSelectedPortId] = useState<string>('');
+  const [showHiHatHelp, setShowHiHatHelp] = useState(false);
+  const [showLatencyHelp, setShowLatencyHelp] = useState(false);
+
+  const stepHiHatThreshold = (delta: number) => {
+    const next = Math.min(127, Math.max(0, midiConfig.hiHatOpenThreshold + delta));
+    onUpdateConfig({ hiHatOpenThreshold: next });
+  };
+
+  const stepLatencyOffset = (delta: number) => {
+    const next = Math.min(150, Math.max(-150, midiConfig.latencyOffsetMs + delta));
+    onUpdateConfig({ latencyOffsetMs: next });
+  };
 
   const isNativeAndroid = Capacitor.isNativePlatform();
   const unsupportedBrowser =
@@ -312,25 +324,73 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
               </label>
 
               <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Hi-Hat Açık/Kapalı Eşiği (CC #4)</span>
-                  <span className="font-bold text-cyan-300 tabular-nums">
+                <div className="flex items-center justify-between text-slate-300 mb-1.5">
+                  <span className="flex items-center gap-1">
+                    Hi-Hat Açık/Kapalı Eşiği (CC #4)
+                    <button
+                      type="button"
+                      data-testid="info-hihat-threshold"
+                      aria-expanded={showHiHatHelp}
+                      aria-label="Hi-Hat CC #4 Eşik Bilgisi"
+                      onClick={() => setShowHiHatHelp((prev) => !prev)}
+                      className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-full text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80 transition cursor-pointer"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                  <span
+                    data-testid="hihat-threshold-value"
+                    className="font-bold text-cyan-300 tabular-nums"
+                  >
                     {midiConfig.hiHatOpenThreshold}
                   </span>
                 </div>
-                <input
-                  type="range"
+                <div
+                  role="group"
                   aria-label="Hi-Hat CC4 Eşiği"
-                  min={0}
-                  max={127}
-                  value={midiConfig.hiHatOpenThreshold}
-                  onChange={(e) =>
-                    onUpdateConfig({
-                      hiHatOpenThreshold: Number(e.target.value),
-                    })
-                  }
-                  className="w-full studio-slider cursor-pointer"
-                />
+                  className="flex items-center gap-2"
+                >
+                  <button
+                    type="button"
+                    data-testid="hihat-threshold-dec"
+                    aria-label="Hi-Hat Eşiğini Azalt"
+                    onClick={() => stepHiHatThreshold(-4)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <div className="flex-1 text-center font-bold text-cyan-300 tabular-nums py-2 rounded-xl bg-slate-950/70 border border-slate-800">
+                    {midiConfig.hiHatOpenThreshold} / 127
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="hihat-threshold-inc"
+                    aria-label="Hi-Hat Eşiğini Artır"
+                    onClick={() => stepHiHatThreshold(4)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    +
+                  </button>
+                  {midiConfig.hiHatOpenThreshold !== 64 && (
+                    <button
+                      type="button"
+                      data-testid="hihat-threshold-reset"
+                      onClick={() => onUpdateConfig({ hiHatOpenThreshold: 64 })}
+                      className="min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 font-bold transition cursor-pointer"
+                    >
+                      64
+                    </button>
+                  )}
+                </div>
+                {showHiHatHelp && (
+                  <p
+                    data-testid="help-hihat-threshold"
+                    className="mt-1.5 p-2 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-100 leading-relaxed"
+                  >
+                    Pedal basılıyken gönderilen CC #4 değeri bu eşiğin üzerindeyse
+                    Kapalı Hi-Hat, altındaysa Açık Hi-Hat algılanır (varsayılan: 64).
+                  </p>
+                )}
               </div>
 
               <label className="flex items-center justify-between gap-2 cursor-pointer">
@@ -348,39 +408,79 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
 
             <div className="flex flex-col gap-2.5">
               <div>
-                <div className="flex items-center justify-between text-slate-300 mb-1">
+                <div className="flex items-center justify-between text-slate-300 mb-1.5">
                   <span className="flex items-center gap-1">
                     Gecikme Ofseti (Latency)
-                    <span
-                      title="effectiveHitMs = timestampMs + latencyOffsetMs. Bluetooth gecikmesi hissediyorsanız eksi (-) değer seçin."
-                      className="text-slate-400 cursor-help"
+                    <button
+                      type="button"
+                      data-testid="info-latency"
+                      aria-expanded={showLatencyHelp}
+                      aria-label="Gecikme Telafisi Bilgisi"
+                      onClick={() => setShowLatencyHelp((prev) => !prev)}
+                      className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-full text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80 transition cursor-pointer"
                     >
                       <Info className="w-3.5 h-3.5" />
-                    </span>
+                    </button>
                   </span>
-                  <span className="font-bold text-cyan-300 tabular-nums">
+                  <span
+                    data-testid="latency-value"
+                    className="font-bold text-cyan-300 tabular-nums"
+                  >
                     {midiConfig.latencyOffsetMs > 0
                       ? `+${midiConfig.latencyOffsetMs}`
                       : midiConfig.latencyOffsetMs}{' '}
                     ms
                   </span>
                 </div>
-                <input
-                  type="range"
+                <div
+                  role="group"
                   aria-label="Gecikme Telafisi ms"
-                  min={-150}
-                  max={150}
-                  step={5}
-                  value={midiConfig.latencyOffsetMs}
-                  onChange={(e) =>
-                    onUpdateConfig({ latencyOffsetMs: Number(e.target.value) })
-                  }
-                  className="w-full studio-slider cursor-pointer"
-                />
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  BLE gecikmesi için eksi (-), erken algılama için artı (+) ms
-                  ayarlayın.
-                </p>
+                  className="flex items-center gap-2"
+                >
+                  <button
+                    type="button"
+                    data-testid="latency-dec"
+                    aria-label="Gecikme Telafisini Azalt"
+                    onClick={() => stepLatencyOffset(-5)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <div className="flex-1 text-center font-bold text-cyan-300 tabular-nums py-2 rounded-xl bg-slate-950/70 border border-slate-800">
+                    {midiConfig.latencyOffsetMs > 0
+                      ? `+${midiConfig.latencyOffsetMs}`
+                      : midiConfig.latencyOffsetMs}{' '}
+                    ms
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="latency-inc"
+                    aria-label="Gecikme Telafisini Artır"
+                    onClick={() => stepLatencyOffset(5)}
+                    className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+                  >
+                    +
+                  </button>
+                  {midiConfig.latencyOffsetMs !== 0 && (
+                    <button
+                      type="button"
+                      data-testid="latency-reset"
+                      onClick={() => onUpdateConfig({ latencyOffsetMs: 0 })}
+                      className="min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 font-bold transition cursor-pointer"
+                    >
+                      0 ms
+                    </button>
+                  )}
+                </div>
+                {showLatencyHelp && (
+                  <p
+                    data-testid="help-latency"
+                    className="mt-1.5 p-2 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-[11px] text-cyan-100 leading-relaxed"
+                  >
+                    Bluetooth (BLE) gecikmesi hissediyorsanız eksi (- ms),
+                    vuruşlarınız erken algılanıyorsa artı (+ ms) değer seçin.
+                  </p>
+                )}
               </div>
 
               <label className="flex items-center justify-between gap-2 cursor-pointer">

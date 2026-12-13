@@ -78,47 +78,298 @@ function rockGrooveMeasure(options?: {
   return hits;
 }
 
+function quarterRockMeasure(): MeasureHit[] {
+  return [
+    { offset: 0, voice: 'hihat_closed', velocity: 96 },
+    { offset: 1, voice: 'hihat_closed', velocity: 92 },
+    { offset: 2, voice: 'hihat_closed', velocity: 96 },
+    { offset: 3, voice: 'hihat_closed', velocity: 92 },
+    { offset: 0, voice: 'kick', velocity: 110 },
+    { offset: 2, voice: 'kick', velocity: 110 },
+    { offset: 1, voice: 'snare', velocity: 108 },
+    { offset: 3, voice: 'snare', velocity: 108 },
+  ];
+}
+
+function eighthTomFillMeasure(): MeasureHit[] {
+  return [
+    { offset: 0, voice: 'snare', velocity: 108 },
+    { offset: 0.5, voice: 'snare', velocity: 98 },
+    { offset: 1, voice: 'tom1', velocity: 108 },
+    { offset: 1.5, voice: 'tom1', velocity: 98 },
+    { offset: 2, voice: 'tom2', velocity: 108 },
+    { offset: 2.5, voice: 'tom2', velocity: 98 },
+    { offset: 3, voice: 'tom3', velocity: 112 },
+    { offset: 3.5, voice: 'tom3', velocity: 104 },
+  ];
+}
+
 export const BUILT_IN_LESSONS: Lesson[] = [
+  // Level 1: Temel (12 ders)
   {
-    id: 'lesson-01-temel-koordinasyon',
-    title: 'Temel Koordinasyon',
-    description: '1 ve 3. vuruşlarda Kick, 2 ve 4. vuruşlarda Snare ile temel nabız kontrolü.',
+    id: 'lesson-01-snare-ikilik',
+    title: '1. Snare İkilik Notalar',
+    description: '1 ve 3. vuruşlarda sakin ve dengeli Snare vuruşlarıyla ilk nabzı yakala.',
     category: 'Temel',
     difficulty: 1,
-    bpm: 65,
+    bpm: 55,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
     notes: buildMeasureNotes('lesson-01', 4, 4, () => [
-      { offset: 0, voice: 'kick', velocity: 108 },
-      { offset: 1, voice: 'snare', velocity: 104 },
-      { offset: 2, voice: 'kick', velocity: 108 },
-      { offset: 3, voice: 'snare', velocity: 104 },
+      { offset: 0, voice: 'snare', velocity: 106 },
+      { offset: 2, voice: 'snare', velocity: 104 },
     ]),
   },
   {
-    id: 'lesson-02-ilk-rock-groove',
-    title: 'İlk Rock Groove',
-    description: "8'lik Kapalı Hi-Hat akışı üzerinde 1-3 Kick ve 2-4 Snare rock ritmi.",
+    id: 'lesson-02-snare-dortluk',
+    title: '2. Snare Dörtlük Notalar',
+    description: 'Her ölçüde 1-2-3-4 vuruşlarını Snare üzerinde eşit aralıklarla çal.',
     category: 'Temel',
     difficulty: 1,
-    bpm: 72,
+    bpm: 58,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-02', 4, 4, () => rockGrooveMeasure()),
+    notes: buildMeasureNotes('lesson-02', 4, 4, () => [
+      { offset: 0, voice: 'snare', velocity: 108 },
+      { offset: 1, voice: 'snare', velocity: 102 },
+      { offset: 2, voice: 'snare', velocity: 106 },
+      { offset: 3, voice: 'snare', velocity: 102 },
+    ]),
   },
   {
-    id: 'lesson-03-hihat-acik-kapali',
-    title: 'Açık & Kapalı Hi-Hat Kontrolü',
-    description: '4& vuruşunda Açık Hi-Hat, sonraki ölçünün 1. vuruşunda Kick ve HH Pedal ile kapama.',
-    category: 'Teknik',
+    id: 'lesson-03-kick-ikilik-dortluk',
+    title: '3. Kick İkilik ve Dörtlük',
+    description: 'İlk iki ölçüde 1-3 Kick, sonraki iki ölçüde dörtlük Kick vuruşlarıyla pedal kontrolü.',
+    category: 'Temel',
     difficulty: 1,
-    bpm: 72,
+    bpm: 58,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
     notes: buildMeasureNotes('lesson-03', 4, 4, (m) =>
+      m < 2
+        ? [
+            { offset: 0, voice: 'kick', velocity: 110 },
+            { offset: 2, voice: 'kick', velocity: 108 },
+          ]
+        : [
+            { offset: 0, voice: 'kick', velocity: 110 },
+            { offset: 1, voice: 'kick', velocity: 104 },
+            { offset: 2, voice: 'kick', velocity: 108 },
+            { offset: 3, voice: 'kick', velocity: 104 },
+          ],
+    ),
+  },
+  {
+    id: 'lesson-04-hihat-kapali-dortluk',
+    title: '4. Kapalı Hi-Hat Dörtlük',
+    description: 'Sağ el ile Kapalı Hi-Hat üzerinde 1-2-3-4 dörtlük nabzını sabit tut.',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 60,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-04', 4, 4, () => [
+      { offset: 0, voice: 'hihat_closed', velocity: 98 },
+      { offset: 1, voice: 'hihat_closed', velocity: 92 },
+      { offset: 2, voice: 'hihat_closed', velocity: 96 },
+      { offset: 3, voice: 'hihat_closed', velocity: 92 },
+    ]),
+  },
+  {
+    id: 'lesson-05-kick-snare-ikilik',
+    title: '5. Kick ve Snare İkilik Geçiş',
+    description: '1. vuruşta Kick, 3. vuruşta Snare ile el ve ayak arasında ilk geçişi kur.',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 60,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-05', 4, 4, () => [
+      { offset: 0, voice: 'kick', velocity: 110 },
+      { offset: 2, voice: 'snare', velocity: 106 },
+    ]),
+  },
+  {
+    id: 'lesson-06-kick-snare-dortluk',
+    title: '6. Kick ve Snare Dörtlük',
+    description: '1-3 Kick ve 2-4 Snare düzeniyle temel bateri omurgasını oluştur.',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 62,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-06', 4, 4, () => [
+      { offset: 0, voice: 'kick', velocity: 110 },
+      { offset: 1, voice: 'snare', velocity: 106 },
+      { offset: 2, voice: 'kick', velocity: 110 },
+      { offset: 3, voice: 'snare', velocity: 106 },
+    ]),
+  },
+  {
+    id: 'lesson-07-hihat-kick-birlikte',
+    title: '7. Hi-Hat ve Kick Birlikte',
+    description: 'Dörtlük Hi-Hat akarken 1 ve 3. vuruşlarda Kick ile aynı anda basmayı pekiştir.',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 62,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-07', 4, 4, () => [
+      { offset: 0, voice: 'hihat_closed', velocity: 96 },
+      { offset: 1, voice: 'hihat_closed', velocity: 92 },
+      { offset: 2, voice: 'hihat_closed', velocity: 96 },
+      { offset: 3, voice: 'hihat_closed', velocity: 92 },
+      { offset: 0, voice: 'kick', velocity: 110 },
+      { offset: 2, voice: 'kick', velocity: 110 },
+    ]),
+  },
+  {
+    id: 'lesson-08-hihat-snare-birlikte',
+    title: '8. Hi-Hat ve Snare Birlikte',
+    description: 'Dörtlük Hi-Hat ile 2 ve 4. vuruşlarda Snare vuruşlarını kusursuz eşle.',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 62,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-08', 4, 4, () => [
+      { offset: 0, voice: 'hihat_closed', velocity: 96 },
+      { offset: 1, voice: 'hihat_closed', velocity: 92 },
+      { offset: 2, voice: 'hihat_closed', velocity: 96 },
+      { offset: 3, voice: 'hihat_closed', velocity: 92 },
+      { offset: 1, voice: 'snare', velocity: 108 },
+      { offset: 3, voice: 'snare', velocity: 108 },
+    ]),
+  },
+  {
+    id: 'lesson-09-dortluk-rock-beat',
+    title: '9. Dörtlük Rock Ritmi',
+    description: 'Dörtlük Hi-Hat, 1-3 Kick ve 2-4 Snare birleşimiyle ilk tam ritmini çal!',
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 64,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-09', 4, 4, () => quarterRockMeasure()),
+  },
+  {
+    id: 'lesson-10-snare-sekizlik',
+    title: "10. Snare Sekizlik ve Vurgular",
+    description: "Snare üzerinde 8'lik akış ve ana vuruşlarda (1-2-3-4) güçlü aksan kontrolü.",
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 62,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-10', 4, 4, () =>
+      Array.from({ length: 8 }, (_, step) => {
+        const isDownbeat = step % 2 === 0;
+        return {
+          offset: step * 0.5,
+          voice: 'snare' as const,
+          accent: isDownbeat,
+          velocity: isDownbeat ? 116 : 84,
+        };
+      }),
+    ),
+  },
+  {
+    id: 'lesson-11-hihat-sekizlik',
+    title: "11. Hi-Hat Sekizlik ve Kick",
+    description: "8'lik Kapalı Hi-Hat (1 & 2 & 3 & 4 &) altında 1-3 Kick ile hızlan.",
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 64,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-11', 4, 4, () => [
+      ...Array.from({ length: 8 }, (_, step) => ({
+        offset: step * 0.5,
+        voice: 'hihat_closed' as const,
+        velocity: step % 2 === 0 ? 96 : 82,
+      })),
+      { offset: 0, voice: 'kick', velocity: 110 },
+      { offset: 2, voice: 'kick', velocity: 110 },
+    ]),
+  },
+  {
+    id: 'lesson-12-level1-money-beat',
+    title: '12. Level 1 Final: Money Beat',
+    description: "Seviye 1 finali! 8'lik Hi-Hat, 1-3 Kick ve 2-4 Snare ile klasik Money Beat.",
+    category: 'Temel',
+    difficulty: 1,
+    bpm: 68,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-12', 4, 4, () => rockGrooveMeasure()),
+  },
+
+  // Level 2: Rock, Teknik, Pop & Funk (12 ders)
+  {
+    id: 'lesson-13-cift-kick-rock',
+    title: '13. Çift Kick Rock Ritmi',
+    description: '3 ve 3& vuruşlarında art arda çift Kick ile ritme rock enerjisi kat.',
+    category: 'Rock',
+    difficulty: 1,
+    bpm: 70,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-13', 4, 4, () =>
+      rockGrooveMeasure({ kickOffsets: [0, 2, 2.5] }),
+    ),
+  },
+  {
+    id: 'lesson-14-senkoplu-kick-rock',
+    title: '14. Senkoplu Kick Rock',
+    description: '1, 2& ve 3. vuruşlardaki senkoplu Kick kalıbıyla modern rock akışını yakala.',
+    category: 'Rock',
+    difficulty: 2,
+    bpm: 74,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-14', 4, 4, () =>
+      rockGrooveMeasure({ kickOffsets: [0, 1.5, 2] }),
+    ),
+  },
+  {
+    id: 'lesson-15-ride-zili-rock',
+    title: '15. Ride Zili ile Rock',
+    description: 'İlk ölçü başında Crash vurgusu ardından 8’lik Ride zili üzerinde güçlü Rock yürüyüşü.',
+    category: 'Rock',
+    difficulty: 2,
+    bpm: 78,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-15', 4, 4, (m) =>
+      rockGrooveMeasure({ cymbalVoice: 'ride', crashOnOne: m === 0 }),
+    ),
+  },
+  {
+    id: 'lesson-16-hihat-acik-kapali',
+    title: '16. Açık & Kapalı Hi-Hat',
+    description: '4& vuruşunda Açık Hi-Hat parıltısı, yeni ölçünün 1. vuruşunda pedalla temiz kapama.',
+    category: 'Teknik',
+    difficulty: 2,
+    bpm: 72,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-16', 4, 4, (m) =>
       rockGrooveMeasure({
         openHiHatOffsets: [3.5],
         pedalOnOne: m > 0,
@@ -126,197 +377,177 @@ export const BUILT_IN_LESSONS: Lesson[] = [
     ),
   },
   {
-    id: 'lesson-04-pop-4-4',
-    title: 'Pop 4/4 Ritmi',
-    description: "8'lik Hi-Hat eşliğinde 1, 2& ve 3 senkoplu Kick ile modern pop yürüyüşü.",
-    category: 'Pop',
-    difficulty: 2,
-    bpm: 96,
-    beatsPerMeasure: 4,
-    beatUnit: 4,
-    totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-04', 4, 4, () =>
-      rockGrooveMeasure({ kickOffsets: [0, 1.5, 2] }),
-    ),
-  },
-  {
-    id: 'lesson-05-crash-vurgulari',
-    title: 'Crash Vurguları',
-    description: '1. ve 3. ölçü başlarında Crash + Kick vurgusu ile bölüm geçişi.',
-    category: 'Rock',
-    difficulty: 2,
-    bpm: 95,
-    beatsPerMeasure: 4,
-    beatUnit: 4,
-    totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-05', 4, 4, (m) =>
-      rockGrooveMeasure({ crashOnOne: m === 0 || m === 2 }),
-    ),
-  },
-  {
-    id: 'lesson-06-snare-rudimentleri',
-    title: 'Snare Rudimentleri & Vurgular',
-    description: "16'lık Snare egzersizi, 2 ve 4. vuruşlarda aksan ve 1-3 Kick nabzı.",
+    id: 'lesson-17-hihat-pedal-chick',
+    title: '17. Hi-Hat Pedal Chick',
+    description: 'Ride zili çalarken 2 ve 4. vuruşlarda sol ayakla Hi-Hat Pedal chick koordinasyonu.',
     category: 'Teknik',
     difficulty: 2,
-    bpm: 90,
+    bpm: 76,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-06', 4, 4, () => {
-      const hits: MeasureHit[] = [
-        { offset: 0, voice: 'kick', velocity: 105 },
-        { offset: 2, voice: 'kick', velocity: 105 },
-      ];
-      for (let i = 0; i < 16; i += 1) {
-        const offset = i * 0.25;
-        const isAccent = i === 4 || i === 12;
-        hits.push({
-          offset,
-          voice: 'snare',
-          accent: isAccent,
-          velocity: isAccent ? 120 : 80,
+    notes: buildMeasureNotes('lesson-17', 4, 4, () => [
+      ...rockGrooveMeasure({ cymbalVoice: 'ride' }),
+      { offset: 1, voice: 'hihat_pedal', velocity: 95 },
+      { offset: 3, voice: 'hihat_pedal', velocity: 95 },
+    ]),
+  },
+  {
+    id: 'lesson-18-tom-inis-dortluk',
+    title: '18. Dörtlük Tom İnişi (Fill)',
+    description: '3 ölçü dörtlük Rock ritminin ardından 4. ölçüde Snare → Tom 1 → Tom 2 → Tom 3 inişi.',
+    category: 'Teknik',
+    difficulty: 1,
+    bpm: 68,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-18', 4, 4, (m) =>
+      m < 3
+        ? quarterRockMeasure()
+        : [
+            { offset: 0, voice: 'snare', velocity: 108 },
+            { offset: 1, voice: 'tom1', velocity: 108 },
+            { offset: 2, voice: 'tom2', velocity: 108 },
+            { offset: 3, voice: 'tom3', velocity: 112 },
+          ],
+    ),
+  },
+  {
+    id: 'lesson-19-sekizlik-tom-fill-crash',
+    title: '19. Sekizlik Tom Fill & Crash',
+    description: '3 ölçü Rock groove sonrası 8’lik Tom geçişiyle patlayıcı bir dönüş hazırla.',
+    category: 'Teknik',
+    difficulty: 2,
+    bpm: 76,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-19', 4, 4, (m) =>
+      m < 3 ? rockGrooveMeasure({ crashOnOne: m === 0 }) : eighthTomFillMeasure(),
+    ),
+  },
+  {
+    id: 'lesson-20-pop-four-on-floor',
+    title: '20. Pop Four-on-the-Floor',
+    description: 'Her vuruşta Kick dans nabzı ve çift ölçülerde 4& Açık Hi-Hat süslemeli Pop ritmi.',
+    category: 'Pop',
+    difficulty: 2,
+    bpm: 84,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-20', 4, 4, (m) =>
+      rockGrooveMeasure({
+        kickOffsets: [0, 1, 2, 3],
+        openHiHatOffsets: m % 2 === 1 ? [3.5] : [],
+      }),
+    ),
+  },
+  {
+    id: 'lesson-21-pop-syncopated',
+    title: '21. Senkoplu Pop & Kısa Fill',
+    description: '1, 2& ve 3& senkoplu Pop ritmi ile 4. ölçünün ikinci yarısında hızlı Tom geçişi.',
+    category: 'Pop',
+    difficulty: 2,
+    bpm: 88,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-21', 4, 4, (m) => {
+      if (m < 3) {
+        return rockGrooveMeasure({
+          kickOffsets: [0, 1.5, 2.5],
+          crashOnOne: m === 0,
         });
       }
-      return hits;
-    }),
-  },
-  {
-    id: 'lesson-07-tom-gecisleri',
-    title: 'Tom Geçişleri (Fills)',
-    description: '3 ölçü Rock groove ardından 4. ölçüde Snare → Tom 1 → Tom 2 → Tom 3 inişi ve Crash.',
-    category: 'Rock',
-    difficulty: 2,
-    bpm: 95,
-    beatsPerMeasure: 4,
-    beatUnit: 4,
-    totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-07', 4, 4, (m) => {
-      if (m < 3) {
-        return rockGrooveMeasure();
-      }
+      const firstHalfGroove = rockGrooveMeasure({
+        kickOffsets: [0, 1.5, 2.5],
+        crashOnOne: false,
+      }).filter((hit) => hit.offset < 2);
       return [
-        { offset: 0, voice: 'kick', velocity: 108 },
-        { offset: 0, voice: 'snare', velocity: 104 },
-        { offset: 0.5, voice: 'snare', velocity: 96 },
-        { offset: 1, voice: 'tom1', velocity: 106 },
-        { offset: 1.5, voice: 'tom1', velocity: 98 },
-        { offset: 2, voice: 'tom2', velocity: 106 },
-        { offset: 2.5, voice: 'tom2', velocity: 98 },
-        { offset: 3, voice: 'tom3', velocity: 110 },
-        { offset: 3.5, voice: 'crash', accent: true, velocity: 120 },
-        { offset: 3.5, voice: 'kick', velocity: 112 },
+        ...firstHalfGroove,
+        { offset: 2, voice: 'tom1', velocity: 108 },
+        { offset: 2.5, voice: 'tom1', velocity: 100 },
+        { offset: 3, voice: 'tom2', velocity: 110 },
+        { offset: 3.5, voice: 'tom2', velocity: 104 },
       ];
     }),
   },
   {
-    id: 'lesson-08-funk-16lik-hihat',
-    title: "Funk & 16'lık Hi-Hat",
-    description: "16'lık Hi-Hat akışı, 2& ve 4& Açık Hi-Hat vurguları ve senkoplu funk Kick.",
+    id: 'lesson-22-funk-temel-senkop',
+    title: '22. Funk Temel Senkop',
+    description: '1, 1a (0.75) ve 3& vuruşlarındaki sıkı Kick senkoplarıyla Funk groove hissini yakala.',
     category: 'Funk',
+    difficulty: 3,
+    bpm: 82,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-22', 4, 4, () =>
+      rockGrooveMeasure({
+        kickOffsets: [0, 0.75, 2.5],
+        snareOffsets: [1, 3],
+      }),
+    ),
+  },
+  {
+    id: 'lesson-23-funk-hihat-acilis',
+    title: '23. Funk Açık Hi-Hat Groove',
+    description: '2& ve 4& Açık Hi-Hat nefesleriyle süslenen akıcı ve dinamik Funk ritmi.',
+    category: 'Funk',
+    difficulty: 3,
+    bpm: 86,
+    beatsPerMeasure: 4,
+    beatUnit: 4,
+    totalMeasures: 4,
+    notes: buildMeasureNotes('lesson-23', 4, 4, (m) =>
+      rockGrooveMeasure({
+        kickOffsets: [0, 1.5, 2.5],
+        openHiHatOffsets: [1.5, 3.5],
+        pedalOnOne: m > 0,
+      }),
+    ),
+  },
+  {
+    id: 'lesson-24-level2-performans',
+    title: '24. Level 2 Final: Sahne Performansı',
+    description: '8 ölçülük tam konser düzeni: Verse, Tom Fill, Ride Nakarat ve büyük Crash finali!',
+    category: 'Rock',
     difficulty: 3,
     bpm: 92,
     beatsPerMeasure: 4,
     beatUnit: 4,
-    totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-08', 4, 4, () => {
-      const hits: MeasureHit[] = [];
-      for (let i = 0; i < 16; i += 1) {
-        const offset = i * 0.25;
-        if (offset === 1.5 || offset === 3.5) {
-          hits.push({ offset, voice: 'hihat_open', durationBeats: 0.25, velocity: 105 });
-        } else {
-          hits.push({
-            offset,
-            voice: 'hihat_closed',
-            velocity: i % 4 === 0 ? 96 : i % 2 === 0 ? 84 : 72,
-          });
-        }
-      }
-      hits.push(
-        { offset: 0, voice: 'kick', velocity: 112 },
-        { offset: 1.25, voice: 'kick', velocity: 104 },
-        { offset: 2.5, voice: 'kick', velocity: 108 },
-        { offset: 1, voice: 'snare', accent: true, velocity: 115 },
-        { offset: 3, voice: 'snare', accent: true, velocity: 115 },
-      );
-      return hits;
-    }),
-  },
-  {
-    id: 'lesson-09-ride-ve-hh-pedal',
-    title: 'Ride Zili & Sol Ayak Chick',
-    description: "8'lik Ride zili eşliğinde 2 ve 4. vuruşlarda Snare + HH Pedal (44) koordinasyonu.",
-    category: 'Pop',
-    difficulty: 2,
-    bpm: 100,
-    beatsPerMeasure: 4,
-    beatUnit: 4,
-    totalMeasures: 4,
-    notes: buildMeasureNotes('lesson-09', 4, 4, () => {
-      const hits = rockGrooveMeasure({ cymbalVoice: 'ride' });
-      hits.push(
-        { offset: 1, voice: 'hihat_pedal', velocity: 95 },
-        { offset: 3, voice: 'hihat_pedal', velocity: 95 },
-      );
-      return hits;
-    }),
-  },
-  {
-    id: 'lesson-10-rock-sahne-performans',
-    title: 'Tam Performans: Rock Sahne',
-    description: '8 ölçülük tam sahne performansı: Crash giriş, nakaratta Açık Hi-Hat, Tom fill ve final.',
-    category: 'Rock',
-    difficulty: 3,
-    bpm: 108,
-    beatsPerMeasure: 4,
-    beatUnit: 4,
     totalMeasures: 8,
-    notes: buildMeasureNotes('lesson-10', 8, 4, (m) => {
-      if (m === 0) {
-        return rockGrooveMeasure({ crashOnOne: true, kickOffsets: [0, 1.5, 2] });
-      }
-      if (m === 1 || m === 2) {
-        return rockGrooveMeasure({ kickOffsets: [0, 1.5, 2] });
+    notes: buildMeasureNotes('lesson-24', 8, 4, (m) => {
+      if (m <= 2) {
+        return rockGrooveMeasure({
+          crashOnOne: m === 0,
+          openHiHatOffsets: m === 2 ? [3.5] : [],
+        });
       }
       if (m === 3) {
-        return [
-          { offset: 0, voice: 'kick', velocity: 110 },
-          { offset: 0, voice: 'hihat_closed', velocity: 96 },
-          { offset: 0.5, voice: 'hihat_closed', velocity: 84 },
-          { offset: 1, voice: 'snare', velocity: 112 },
-          { offset: 1.5, voice: 'snare', velocity: 100 },
-          { offset: 2, voice: 'tom1', velocity: 108 },
-          { offset: 2.5, voice: 'tom2', velocity: 108 },
-          { offset: 3, voice: 'tom3', velocity: 112 },
-          { offset: 3.5, voice: 'tom3', velocity: 106 },
-        ];
+        return eighthTomFillMeasure();
       }
-      if (m === 4) {
+      if (m <= 6) {
         return rockGrooveMeasure({
-          crashOnOne: true,
-          openHiHatOffsets: [1.5, 3.5],
-          kickOffsets: [0, 1.5, 2],
+          cymbalVoice: 'ride',
+          crashOnOne: m === 4,
+          kickOffsets: [0, 1.5, 2, 2.5],
+          pedalOnOne: m === 4,
         });
       }
-      if (m === 5 || m === 6) {
-        return rockGrooveMeasure({
-          openHiHatOffsets: [1.5, 3.5],
-          pedalOnOne: true,
-          kickOffsets: [0, 1.5, 2],
-        });
-      }
-      // Measure 7 (final 8th measure)
+      // m === 7: Finale Fill
       return [
-        { offset: 0, voice: 'kick', velocity: 112 },
-        { offset: 0, voice: 'hihat_pedal', velocity: 96 },
-        { offset: 0.5, voice: 'snare', velocity: 104 },
-        { offset: 1, voice: 'snare', velocity: 110 },
-        { offset: 1.5, voice: 'tom1', velocity: 106 },
-        { offset: 2, voice: 'tom2', velocity: 108 },
-        { offset: 2.5, voice: 'tom3', velocity: 112 },
-        { offset: 3, voice: 'crash', accent: true, velocity: 124 },
-        { offset: 3, voice: 'kick', velocity: 118 },
+        { offset: 0, voice: 'snare', velocity: 108 },
+        { offset: 0.5, voice: 'snare', velocity: 100 },
+        { offset: 1, voice: 'tom1', velocity: 108 },
+        { offset: 1.5, voice: 'tom2', velocity: 108 },
+        { offset: 2, voice: 'tom3', velocity: 112 },
+        { offset: 2.5, voice: 'tom3', velocity: 106 },
+        { offset: 3, voice: 'snare', velocity: 114 },
+        { offset: 3.5, voice: 'kick', accent: true, velocity: 120 },
+        { offset: 3.5, voice: 'crash', accent: true, velocity: 122 },
       ];
     }),
   },

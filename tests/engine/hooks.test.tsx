@@ -126,11 +126,11 @@ describe('useDrumTrainer', () => {
     vi.restoreAllMocks();
   });
 
-  it('initializes with 10 built-in lessons, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
+  it('initializes with 24 built-in lessons, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
     const { result, unmount } = renderHook(() => useDrumTrainer());
 
-    expect(result.current.lessons).toHaveLength(10);
-    expect(result.current.activeLesson.id).toBe('lesson-01-temel-koordinasyon');
+    expect(result.current.lessons).toHaveLength(24);
+    expect(result.current.activeLesson.id).toBe('lesson-01-snare-ikilik');
 
     // Open Hi-Hat sets isOpenHiHat=true on hihat pad
     act(() => {
@@ -188,7 +188,7 @@ describe('useDrumTrainer', () => {
       result.current.setTempoScale(0.8);
       result.current.setWaitMode(true);
       result.current.updateMidiConfig({ latencyOffsetMs: -25, relaxedHiHatScoring: true });
-      result.current.selectLesson('lesson-03-hihat-acik-kapali');
+      result.current.selectLesson('lesson-16-hihat-acik-kapali');
     });
 
     expect(result.current.visualMode).toBe('staff');
@@ -196,7 +196,7 @@ describe('useDrumTrainer', () => {
     expect(result.current.snapshot.waitMode).toBe(true);
     expect(result.current.midiConfig.latencyOffsetMs).toBe(-25);
     expect(result.current.midiConfig.relaxedHiHatScoring).toBe(true);
-    expect(result.current.activeLesson.id).toBe('lesson-03-hihat-acik-kapali');
+    expect(result.current.activeLesson.id).toBe('lesson-16-hihat-acik-kapali');
 
     act(() => {
       result.current.resetMidiDefaults();
@@ -365,9 +365,9 @@ describe('useDrumTrainer', () => {
     act(() => {
       result.current.startWatchAndListen();
     });
-    // Advance past 4-beat count-in + first note at beat 0 (at 65 BPM: 4 * 923ms = ~3700ms)
+    // Advance past 4-beat count-in + first note at beat 0 (at 55 BPM: 4 * 1091ms = ~4364ms)
     act(() => {
-      vi.advanceTimersByTime(4200);
+      vi.advanceTimersByTime(4500);
     });
     expect(playVoiceSpy).toHaveBeenCalled();
 
@@ -416,12 +416,12 @@ describe('useDrumTrainer', () => {
       await result.current.connectUsb('usb-guided-test');
     });
 
-    // Canonical intro order for Lesson 1: ['snare', 'kick']
+    // Canonical intro order for Lesson 1: ['snare']
     expect(result.current.guidedFlowEnabled).toBe(true);
     expect(result.current.guidedStage).toBe('intro');
-    expect(result.current.activeLessonPadIds).toEqual(['snare', 'kick']);
+    expect(result.current.activeLessonPadIds).toEqual(['snare']);
     expect(result.current.introStepIndex).toBe(0);
-    expect(result.current.introTotalSteps).toBe(2);
+    expect(result.current.introTotalSteps).toBe(1);
     expect(result.current.introTargetPad).toBe('snare');
     expect(result.current.introConfirmedPad).toBeNull();
 
@@ -467,26 +467,11 @@ describe('useDrumTrainer', () => {
     expect(result.current.guidedStage).toBe('intro');
     expect(result.current.introStepIndex).toBe(0);
 
-    // Finish 550ms timer -> advances to 'kick'
+    // Finish 550ms timer -> intro ready (introTargetPad=null)
     act(() => {
       vi.advanceTimersByTime(450);
     });
     expect(result.current.introStepIndex).toBe(1);
-    expect(result.current.introTargetPad).toBe('kick');
-    expect(result.current.introConfirmedPad).toBeNull();
-
-    // Confirm 'kick' -> 550ms -> intro ready (introTargetPad=null)
-    act(() => {
-      mockPort.onmidimessage?.({
-        data: new Uint8Array([0x99, 36, 100]),
-        timeStamp: performance.now(),
-      });
-    });
-    expect(result.current.introConfirmedPad).toBe('kick');
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    expect(result.current.introStepIndex).toBe(2);
     expect(result.current.introTargetPad).toBeNull();
     expect(result.current.introConfirmedPad).toBeNull();
 
@@ -521,9 +506,9 @@ describe('useDrumTrainer', () => {
     });
     expect(result.current.snapshot.phase).toBe('count_in');
 
-    // Advance through full Lesson 1 demo (20 beats @ 65 BPM ≈ 18,462ms)
+    // Advance through full Lesson 1 demo (20 beats @ 55 BPM ≈ 21,818ms)
     act(() => {
-      vi.advanceTimersByTime(20_000);
+      vi.advanceTimersByTime(25_000);
     });
 
     // Demo completed -> A-B loop restored & auto-transitioned to 'play'
@@ -538,7 +523,7 @@ describe('useDrumTrainer', () => {
     // Turn off A-B loop so 'play' completes cleanly to 'summary'
     act(() => {
       result.current.setLoopRange(1, 4, false);
-      vi.advanceTimersByTime(20_000);
+      vi.advanceTimersByTime(25_000);
     });
     expect(result.current.snapshot.phase).toBe('completed');
     expect(result.current.guidedStage).toBe('summary');
@@ -556,7 +541,7 @@ describe('useDrumTrainer', () => {
       });
     });
     expect(result.current.guidedStage).toBe('summary');
-    expect(result.current.activeLesson.id).toBe('lesson-01-temel-koordinasyon');
+    expect(result.current.activeLesson.id).toBe('lesson-01-snare-ikilik');
 
     // Unmask modal, test 350ms debounce + 'kick' replay -> 'play'
     act(() => {
@@ -572,7 +557,7 @@ describe('useDrumTrainer', () => {
 
     // Finish 'play' again to reach 'summary', then test 'snare' hands-free continue to Lesson 2
     act(() => {
-      vi.advanceTimersByTime(20_000);
+      vi.advanceTimersByTime(25_000);
     });
     expect(result.current.guidedStage).toBe('summary');
 
@@ -581,9 +566,9 @@ describe('useDrumTrainer', () => {
       vi.advanceTimersByTime(400);
       result.current.triggerHandsFreeAction('continue');
     });
-    expect(result.current.activeLesson.id).toBe('lesson-02-ilk-rock-groove');
+    expect(result.current.activeLesson.id).toBe('lesson-02-snare-dortluk');
     expect(result.current.guidedStage).toBe('intro');
-    expect(result.current.activeLessonPadIds).toEqual(['snare', 'kick', 'hihat']);
+    expect(result.current.activeLessonPadIds).toEqual(['snare']);
 
     // Verify 350ms hands-free debounce on pauseMenuOpen
     act(() => {
