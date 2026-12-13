@@ -11,6 +11,9 @@ export interface SessionSummaryModalProps {
   stats: PracticeStats;
   hasNextLesson: boolean;
   autoSpeedUpPct?: number | null;
+  activeSectionLabel?: string;
+  nextSectionLabel?: string | null;
+  onNextSection?: () => void;
   onReplay: () => void;
   onNextLesson: () => void;
 }
@@ -37,6 +40,9 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
   stats,
   hasNextLesson,
   autoSpeedUpPct = null,
+  activeSectionLabel,
+  nextSectionLabel = null,
+  onNextSection,
   onReplay,
   onNextLesson,
 }) => {
@@ -125,6 +131,16 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-center">
         {/* Left/Center: Circular Accuracy Ring + Metrics + Breakdown */}
         <div className="flex flex-col gap-2.5 min-w-0">
+          {activeSectionLabel && (
+            <div className="flex items-center">
+              <span
+                data-testid="summary-section-badge"
+                className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/50 text-indigo-200 text-[10px] font-bold"
+              >
+                Bölüm: {activeSectionLabel}
+              </span>
+            </div>
+          )}
           {/* Central Circular SVG Accuracy Ring + Score & Max Combo */}
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
             <div
@@ -288,7 +304,7 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
           )}
         </div>
 
-        {/* Right: Auto Speed-Up Badge + Large Glowing Circular Hands-Free Action Buttons */}
+        {/* Right: Auto Speed-Up Badge + Next Section CTA + Large Glowing Circular Hands-Free Action Buttons */}
         <div className="flex flex-col items-center justify-center gap-2 sm:pl-3 sm:border-l sm:border-slate-800/80 shrink-0">
           {autoSpeedUpPct !== null && (
             <div
@@ -298,6 +314,18 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
               <Zap className="w-3 h-3 text-amber-300" />
               <span>Akıllı Hızlandırma: %{autoSpeedUpPct}</span>
             </div>
+          )}
+
+          {nextSectionLabel && onNextSection && (
+            <button
+              type="button"
+              data-testid="summary-next-section-btn"
+              onClick={onNextSection}
+              className="w-full px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-[0_0_16px_rgba(34,211,238,0.4)] transition cursor-pointer whitespace-nowrap"
+            >
+              <span>Sonraki Bölüm: {nextSectionLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
           )}
 
           <div className="flex flex-row items-center justify-center gap-2.5">

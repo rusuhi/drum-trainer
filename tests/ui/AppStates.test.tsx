@@ -12,9 +12,15 @@ import type {
 
 const mockUseDrumTrainer = vi.fn<() => UseDrumTrainerResult>();
 
-vi.mock('../../src/hooks/useDrumTrainer', () => ({
-  useDrumTrainer: () => mockUseDrumTrainer(),
-}));
+vi.mock('../../src/hooks/useDrumTrainer', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../src/hooks/useDrumTrainer')
+  >('../../src/hooks/useDrumTrainer');
+  return {
+    ...actual,
+    useDrumTrainer: () => mockUseDrumTrainer(),
+  };
+});
 
 vi.mock('../../src/hooks/useWakeLock', () => ({
   useWakeLock: () => {},
@@ -219,6 +225,11 @@ function buildTrainerState(
     resetAnalytics: vi.fn(),
     handsFreePauseEnabled: true,
     setHandsFreePauseEnabled: vi.fn(),
+    activeSection: 'watch_try',
+    completedSections: [],
+    selectSection: vi.fn(),
+    advanceToNextSection: vi.fn(() => true),
+    skipToPlay: vi.fn(),
   };
 }
 

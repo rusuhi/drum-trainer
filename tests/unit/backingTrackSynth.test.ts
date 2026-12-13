@@ -103,7 +103,7 @@ function createStubAudioHarness(options?: {
 }
 
 describe('backingTrackSynth', () => {
-  it('initializes with default volume 0.55 and resumes suspended AudioContext', async () => {
+  it('initializes with default volume 0.72 and resumes suspended AudioContext', async () => {
     const harness = createStubAudioHarness({ initialState: 'suspended' });
     const synth = createBackingTrackSynth(() => harness.ctx);
 
@@ -111,7 +111,7 @@ describe('backingTrackSynth', () => {
 
     expect(harness.mockCtx.resume).toHaveBeenCalledTimes(1);
     expect(harness.gainNodes).toHaveLength(1);
-    expect(harness.gainNodes[0].gain.setValueAtTime).toHaveBeenCalledWith(0.55, 2.0);
+    expect(harness.gainNodes[0].gain.setValueAtTime).toHaveBeenCalledWith(0.72, 2.0);
   });
 
   it('clamps and updates master volume via setVolume', async () => {
@@ -332,5 +332,53 @@ describe('backingTrackSynth', () => {
     synth.stopAll();
     expect(warnSpy).toHaveBeenCalledTimes(2);
     warnSpy.mockRestore();
+  });
+
+  it('does not close shared AudioContext on dispose when ownsContext is false and schedules offbeat comping stabs', () => {
+    const harness = createStubAudioHarness({ withDisconnect: true });
+    const synth = createBackingTrackSynth(() => harness.ctx, { ownsContext: false });
+
+    // At 120 BPM (tempoScale 1), beatDur = 0.5s, offbeat stab = now + 0.25s = 2.25s
+    for (const category of ALL_CATEGORIES) {
+      const catHarness = createStubAudioHarness();
+      const catSynth = createBackingTrackSynth(() => catHarness.ctx, { ownsContext: false });
+      catSynth.scheduleBeat({
+        category,
+        measureIndex: 0,
+        beatInMeasure: 0,
+        bpm: 120,
+        tempoScale: 1,
+      });
+
+      const startTimes = catHarness.oscillators.map((o) => o.start.mock.calls[0][0] as number);
+      expect(startTimes).toContain(2.0);
+      expect(startTimes.some((t) => Math.abs(t - 2.25) < 0.001)).toBe(true);
+
+      const filterFreqs = catHarness.mockCtx.createBiquadFilter.mock.results.map(
+        (res) =>
+          (res.value as { frequency: { setValueAtTime: ReturnType<typeof vi.fn> } }).frequency
+            .setValueAtTime.mock.calls[0][0] as number,
+      );
+      expect(Math.min(...filterFreqs)).toBeGreaterThanOrEqual(1100);
+      expect(Math.max(...filterFreqs)).toBeLessThanOrEqual(2600);
+
+      catSynth.dispose();
+      expect(catHarness.mockCtx.close).not.toHaveBeenCalled();
+    }
+
+    synth.scheduleBeat({
+      category: 'Rock',
+      measureIndex: 0,
+      beatInMeasure: 0,
+      bpm: 100,
+      tempoScale: 1,
+    });
+    harness.mockCtx.currentTime = 2.05;
+    synth.dispose();
+
+    expect(harness.mockCtx.close).not.toHaveBeenCalled();
+    for (const osc of harness.oscillators) {
+      expect(osc.stop).toHaveBeenCalledWith(2.07);
+    }
   });
 });

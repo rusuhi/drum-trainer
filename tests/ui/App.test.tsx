@@ -117,7 +117,8 @@ describe('CSD15 Drum Trainer v2 UI', () => {
       'Enstrümanları Tanı',
     );
     expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/Kit \/ MIDI/i);
-    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(/55 BPM/i);
+    expect(screen.getByTestId('topbar-tempo-btn')).toHaveTextContent(/55 BPM/i);
+    expect(screen.getByTestId('lesson-library-btn')).toBeInTheDocument();
     expect(screen.getByTestId('hud-accuracy')).toHaveTextContent('100%');
     expect(screen.getByTestId('hud-combo')).toHaveTextContent('x0');
 
@@ -774,7 +775,7 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
       'Stüdyo Ritimim',
     );
-    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent('85 BPM');
+    expect(screen.getByTestId('topbar-tempo-btn')).toHaveTextContent('85 BPM');
   });
 
   it('opens AnalyticsModal from MinimalTopBar and resets analytics', () => {
@@ -804,12 +805,14 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(autoSpeedBtn).toHaveAttribute('aria-pressed', 'true');
 
     const backingBtn = screen.getByTestId('backing-track-toggle');
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(backingBtn);
     expect(backingBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(backingBtn);
     expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('55%');
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('70%');
     fireEvent.click(screen.getByTestId('backing-vol-inc'));
-    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('65%');
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('80%');
 
     const gap31Btn = screen.getByTestId('gap-click-3-1');
     fireEvent.click(gap31Btn);
@@ -1346,5 +1349,82 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     } finally {
       clientWidthSpy.mockRestore();
     }
+  });
+
+  it('opens tempo-popover from topbar-tempo-btn without opening LessonLibraryModal and adjusts BPM via tempo-plus-5', () => {
+    render(<App initialScreen="practice" />);
+
+    expect(screen.queryByTestId('tempo-popover')).not.toBeInTheDocument();
+    expect(screen.getByTestId('topbar-tempo-btn')).toHaveTextContent('55 BPM');
+
+    fireEvent.click(screen.getByTestId('topbar-tempo-btn'));
+    expect(screen.getByTestId('tempo-popover')).toBeInTheDocument();
+    expect(screen.queryByTestId('lesson-library-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tempo-popover')).toHaveTextContent('100%');
+
+    fireEvent.click(screen.getByTestId('tempo-plus-5'));
+    expect(screen.getByTestId('tempo-popover')).toHaveTextContent('105%');
+    expect(screen.getByTestId('topbar-tempo-btn')).toHaveTextContent('58 BPM');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('tempo-popover')).not.toBeInTheDocument();
+  });
+
+  it('toggles topbar-backing-btn aria-pressed cleanly between true and false', () => {
+    render(<App initialScreen="practice" />);
+
+    const backingBtn = screen.getByTestId('topbar-backing-btn');
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(backingBtn);
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(backingBtn);
+    expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('skips directly to Sıra Sende via watch-skip-btn and intro-direct-play-btn', () => {
+    const { unmount } = render(<App initialScreen="practice" />);
+
+    // Skip intro to watch, then skip watch straight into Sıra Sende
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Enstrümanları Tanı',
+    );
+    fireEvent.click(screen.getByTestId('intro-skip-btn'));
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'İzle ve Dinle',
+    );
+
+    const watchSkipBtn = screen.getByTestId('watch-skip-btn');
+    expect(watchSkipBtn).toBeInTheDocument();
+    fireEvent.click(watchSkipBtn);
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Sıra Sende',
+    );
+    unmount();
+
+    // Fresh render: skip intro straight to Sıra Sende via intro-direct-play-btn
+    render(<App initialScreen="practice" />);
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Enstrümanları Tanı',
+    );
+    fireEvent.click(screen.getByTestId('intro-direct-play-btn'));
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Sıra Sende',
+    );
+  });
+
+  it('switches to staff view when section-btn-read_play is clicked in lesson-section-bar', () => {
+    render(<App initialScreen="practice" />);
+
+    expect(screen.getByTestId('lesson-section-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+
+    const readPlayBtn = screen.getByTestId('section-btn-read_play');
+    fireEvent.click(readPlayBtn);
+
+    expect(readPlayBtn).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('staff-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('grid-canvas')).not.toBeInTheDocument();
   });
 });

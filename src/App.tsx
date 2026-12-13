@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, Play, Smartphone, X } from 'lucide-react';
+import { ArrowRight, Check, Eye, Play, Smartphone, X } from 'lucide-react';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { Csd15DrumKit } from './components/Csd15DrumKit';
 import { HomeScreen, type HomeTab } from './components/HomeScreen';
@@ -13,7 +13,7 @@ import { SideDrawer } from './components/SideDrawer';
 import { StaffNotationCanvas } from './components/StaffNotationCanvas';
 import { StepSequencerModal } from './components/StepSequencerModal';
 import { WaterfallCanvas } from './components/WaterfallCanvas';
-import { useDrumTrainer } from './hooks/useDrumTrainer';
+import { LESSON_SECTIONS, useDrumTrainer } from './hooks/useDrumTrainer';
 import { useWakeLock } from './hooks/useWakeLock';
 import { PAD_META } from './midi/midiMapper';
 
@@ -208,6 +208,16 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
         !snapshot.isDemo)) &&
     !summaryDismissed;
 
+  const activeSectionIndex = LESSON_SECTIONS.findIndex(
+    (sec) => sec.id === trainer.activeSection,
+  );
+  const currentSectionMeta =
+    activeSectionIndex >= 0 ? LESSON_SECTIONS[activeSectionIndex] : LESSON_SECTIONS[0];
+  const nextSectionMeta =
+    activeSectionIndex >= 0 && activeSectionIndex + 1 < LESSON_SECTIONS.length
+      ? LESSON_SECTIONS[activeSectionIndex + 1]
+      : null;
+
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#0B0F1A] text-slate-100 overflow-hidden select-none relative">
       {/* Ambient deep-indigo studio radial backlight */}
@@ -265,6 +275,10 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
             usbStatus={trainer.usbStatus}
             visualMode={trainer.visualMode}
             onVisualModeChange={trainer.setVisualMode}
+            tempoScale={snapshot.tempoScale}
+            onTempoScaleChange={trainer.setTempoScale}
+            backingTrackEnabled={trainer.backingTrackEnabled}
+            onToggleBackingTrack={trainer.setBackingTrackEnabled}
             onBackToHome={handleBackToHome}
             hasPrevLesson={hasPrevLesson}
             hasNextLesson={hasNextLesson}
@@ -280,6 +294,44 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
 
           {/* Guaranteed Phone-Landscape Split Stage */}
           <main className="relative z-10 flex-1 min-h-0 flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+            {/* Compact 4-Part Lesson Section Stepper Bar */}
+            <nav
+              data-testid="lesson-section-bar"
+              aria-label="Ders Bölümleri"
+              className="h-7 shrink-0 px-2.5 flex items-center gap-1.5 overflow-x-auto border-b border-indigo-500/15 bg-[#0B0F1A]/75"
+            >
+              {LESSON_SECTIONS.map((sec) => {
+                const isActive = trainer.activeSection === sec.id;
+                const isCompleted = trainer.completedSections.includes(sec.id);
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    data-testid={`section-btn-${sec.id}`}
+                    aria-current={isActive ? 'step' : undefined}
+                    onClick={() => {
+                      setSummaryDismissed(false);
+                      trainer.selectSection(sec.id);
+                    }}
+                    className={`h-5 px-2 rounded-full border text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      isActive
+                        ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200 shadow-[0_0_8px_rgba(34,211,238,0.2)]'
+                        : isCompleted
+                          ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200 hover:border-emerald-300/70'
+                          : 'bg-slate-900/80 border-slate-700/70 text-slate-400 hover:text-slate-200 hover:border-slate-500'
+                    }`}
+                  >
+                    {isCompleted && (
+                      <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                    )}
+                    <span>
+                      {sec.order}. {sec.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
         {/* Top Rhythm / Notation Section */}
         <section
           aria-label="Ritim ve Nota Görünümü"
@@ -356,6 +408,15 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
               >
                 Atla
               </button>
+
+              <button
+                type="button"
+                data-testid="intro-direct-play-btn"
+                onClick={trainer.skipToPlay}
+                className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-[11px] font-extrabold text-slate-950 transition cursor-pointer shrink-0 shadow-[0_0_10px_rgba(34,211,238,0.4)] whitespace-nowrap"
+              >
+                Direkt Çal →
+              </button>
             </div>
           )}
 
@@ -363,13 +424,23 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
           {(guidedStage === 'watch' || guidedStage === 'play') && (
             <div
               data-testid="stage-floating-pill"
-              className={`pointer-events-none absolute top-2.5 right-3 z-20 px-2.5 py-0.5 rounded-full border text-[11px] font-bold backdrop-blur-sm ${
+              className={`absolute top-2.5 right-3 z-20 flex items-center gap-2 px-2.5 py-0.5 rounded-full border text-[11px] font-bold backdrop-blur-sm ${
                 guidedStage === 'watch'
-                  ? 'bg-indigo-950/80 border-indigo-400/60 text-indigo-200'
-                  : 'bg-cyan-950/80 border-cyan-400/60 text-cyan-200'
+                  ? 'pointer-events-auto bg-indigo-950/85 border-indigo-400/60 text-indigo-200'
+                  : 'pointer-events-none bg-cyan-950/80 border-cyan-400/60 text-cyan-200'
               }`}
             >
-              {guidedStage === 'watch' ? 'İzle ve Dinle' : 'Sıra Sende'}
+              <span>{guidedStage === 'watch' ? 'İzle ve Dinle' : 'Sıra Sende'}</span>
+              {guidedStage === 'watch' && (
+                <button
+                  type="button"
+                  data-testid="watch-skip-btn"
+                  onClick={trainer.skipToPlay}
+                  className="px-2 py-0.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10px] font-extrabold transition cursor-pointer whitespace-nowrap shadow-[0_0_8px_rgba(34,211,238,0.4)]"
+                >
+                  Geç → Sıra Sende
+                </button>
+              )}
             </div>
           )}
 
@@ -551,6 +622,12 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
         stats={snapshot.stats}
         hasNextLesson={nextLesson !== null}
         autoSpeedUpPct={trainer.lastAutoSpeedUpPct}
+        activeSectionLabel={currentSectionMeta.label}
+        nextSectionLabel={nextSectionMeta?.label ?? null}
+        onNextSection={() => {
+          setSummaryDismissed(true);
+          trainer.advanceToNextSection();
+        }}
         onReplay={handleReplayFromSummary}
         onNextLesson={handleNextLesson}
       />

@@ -6,6 +6,7 @@ import type {
   Lesson,
   LessonNote,
   LessonRecord,
+  LessonSectionId,
   MidiMappingConfig,
   NoteDynamic,
   PadAnalytics,
@@ -36,6 +37,30 @@ const ALL_PADS: KitPadId[] = [
 ];
 
 const VALID_DYNAMICS = new Set<NoteDynamic>(['ghost', 'normal', 'accent']);
+
+const VALID_SECTION_IDS = new Set<LessonSectionId>([
+  'watch_try',
+  'groove_grid',
+  'read_play',
+  'perform',
+]);
+
+function sanitizeCompletedSections(value: unknown): LessonSectionId[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<LessonSectionId>();
+  const sanitized: LessonSectionId[] = [];
+  for (const item of value) {
+    if (
+      typeof item === 'string' &&
+      VALID_SECTION_IDS.has(item as LessonSectionId) &&
+      !seen.has(item as LessonSectionId)
+    ) {
+      seen.add(item as LessonSectionId);
+      sanitized.push(item as LessonSectionId);
+    }
+  }
+  return sanitized;
+}
 
 const VALID_VOICES = new Set<DrumVoice>([
   'hihat_closed',
@@ -115,8 +140,8 @@ export function createDefaultUserPreferences(): UserPreferences {
     guidedFlowEnabled: true,
     autoSpeedUpEnabled: false,
     gapClickMode: 'off',
-    backingTrackEnabled: false,
-    backingTrackVolume: 0.55,
+    backingTrackEnabled: true,
+    backingTrackVolume: 0.70,
     handsFreePauseEnabled: true,
   };
 }
@@ -198,6 +223,7 @@ export function loadLessonRecords(): Record<string, LessonRecord> {
       typeof entry.lessonId === 'string' && entry.lessonId.length > 0
         ? entry.lessonId
         : key;
+    const completedSections = sanitizeCompletedSections(entry.completedSections);
     result[lessonId] = {
       lessonId,
       bestAccuracy:
@@ -225,6 +251,7 @@ export function loadLessonRecords(): Record<string, LessonRecord> {
         Number.isFinite(entry.consecutiveHighAccuracy)
           ? Math.max(0, Math.round(entry.consecutiveHighAccuracy))
           : 0,
+      ...(completedSections !== undefined ? { completedSections } : {}),
     };
   }
   return result;
@@ -233,10 +260,20 @@ export function loadLessonRecords(): Record<string, LessonRecord> {
 export function saveLessonRecord(
   evalStats: PracticeStats,
   lessonId: string,
+  completedSection?: LessonSectionId,
 ): Record<string, LessonRecord> {
   const records = loadLessonRecords();
   const prev = records[lessonId];
   const prevStreak = prev?.consecutiveHighAccuracy ?? 0;
+  const prevSections = sanitizeCompletedSections(prev?.completedSections) ?? [];
+  const nextSections =
+    completedSection && VALID_SECTION_IDS.has(completedSection)
+      ? prevSections.includes(completedSection)
+        ? prevSections
+        : [...prevSections, completedSection]
+      : prev?.completedSections !== undefined
+        ? prevSections
+        : undefined;
   records[lessonId] = {
     lessonId,
     bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, evalStats.accuracy),
@@ -245,6 +282,7 @@ export function saveLessonRecord(
     playCount: (prev?.playCount ?? 0) + 1,
     lastPlayedAt: new Date().toISOString(),
     consecutiveHighAccuracy: evalStats.accuracy >= 90 ? prevStreak + 1 : 0,
+    ...(nextSections !== undefined ? { completedSections: nextSections } : {}),
   };
   writeJson(STORAGE_KEYS.RECORDS, records);
   return records;

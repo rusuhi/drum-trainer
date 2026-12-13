@@ -43,7 +43,7 @@ interface OptionalDisconnectable {
   disconnect?: () => void;
 }
 
-const DEFAULT_VOLUME = 0.55;
+const DEFAULT_VOLUME = 0.72;
 
 const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
   // I - V - vi - IV in C major
@@ -55,11 +55,11 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
       { bassMidi: 53, chordMidi: [57, 60, 65] }, // F
     ],
     bassType: 'triangle',
-    padType: 'sine',
-    bassFilterHz: 1150,
-    padFilterHz: 1950,
-    bassLevel: 0.52,
-    padLevel: 0.36,
+    padType: 'triangle',
+    bassFilterHz: 1250,
+    padFilterHz: 2100,
+    bassLevel: 0.62,
+    padLevel: 0.44,
     groove: 'temel',
   },
   // vi - IV - I - V in G/Em rock
@@ -72,10 +72,10 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
     ],
     bassType: 'sawtooth',
     padType: 'triangle',
-    bassFilterHz: 1350,
-    padFilterHz: 2200,
-    bassLevel: 0.54,
-    padLevel: 0.37,
+    bassFilterHz: 1500,
+    padFilterHz: 2500,
+    bassLevel: 0.64,
+    padLevel: 0.46,
     groove: 'rock',
   },
   // I - V - vi - IV in G major
@@ -87,11 +87,11 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
       { bassMidi: 48, chordMidi: [60, 64, 67] }, // C
     ],
     bassType: 'triangle',
-    padType: 'sine',
-    bassFilterHz: 1250,
-    padFilterHz: 2300,
-    bassLevel: 0.53,
-    padLevel: 0.38,
+    padType: 'triangle',
+    bassFilterHz: 1350,
+    padFilterHz: 2450,
+    bassLevel: 0.62,
+    padLevel: 0.45,
     groove: 'pop',
   },
   // Dorian funk vamp: Dm7 - G7 - Dm7 - G7
@@ -102,15 +102,15 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
       { bassMidi: 50, chordMidi: [60, 65, 69] }, // Dm7
       { bassMidi: 55, chordMidi: [59, 65, 69] }, // G13
     ],
-    bassType: 'triangle',
+    bassType: 'sawtooth',
     padType: 'triangle',
-    bassFilterHz: 1450,
-    padFilterHz: 2400,
-    bassLevel: 0.56,
-    padLevel: 0.39,
+    bassFilterHz: 1600,
+    padFilterHz: 2600,
+    bassLevel: 0.64,
+    padLevel: 0.46,
     groove: 'funk',
   },
-  // Clean unobtrusive practice harmonic vamp: Am - F - G - Em
+  // Clean practice harmonic vamp: Am - F - G - Em
   Teknik: {
     progression: [
       { bassMidi: 57, chordMidi: [60, 64, 69] }, // Am
@@ -118,12 +118,12 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
       { bassMidi: 55, chordMidi: [59, 62, 67] }, // G
       { bassMidi: 52, chordMidi: [59, 64, 67] }, // Em
     ],
-    bassType: 'sine',
+    bassType: 'triangle',
     padType: 'sine',
-    bassFilterHz: 1000,
-    padFilterHz: 1800,
-    bassLevel: 0.50,
-    padLevel: 0.34,
+    bassFilterHz: 1100,
+    padFilterHz: 1850,
+    bassLevel: 0.58,
+    padLevel: 0.42,
     groove: 'teknik',
   },
   // Contemporary smooth vamp: Fmaj7 - G6 - Am7 - Em7
@@ -135,11 +135,11 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
       { bassMidi: 52, chordMidi: [59, 62, 67] }, // Em7
     ],
     bassType: 'triangle',
-    padType: 'sine',
-    bassFilterHz: 1200,
-    padFilterHz: 2100,
-    bassLevel: 0.52,
-    padLevel: 0.36,
+    padType: 'triangle',
+    bassFilterHz: 1300,
+    padFilterHz: 2300,
+    bassLevel: 0.60,
+    padLevel: 0.44,
     groove: 'imported',
   },
 };
@@ -176,7 +176,9 @@ function safeDisconnect(node: unknown): void {
 
 export function createBackingTrackSynth(
   audioCtxFactory: () => AudioContext = defaultAudioContextFactory,
+  options?: { ownsContext?: boolean },
 ): BackingTrackSynth {
+  const ownsContext = options?.ownsContext ?? true;
   let ctx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let masterVolume = DEFAULT_VOLUME;
@@ -367,95 +369,126 @@ export function createBackingTrackSynth(
       const effectiveBpm = clamp(safeBpm * safeScale, 30, 300);
       const beatDur = 60 / effectiveBpm;
 
+      const eighth = beatDur * 0.5;
       switch (style.groove) {
         case 'temel': {
           if (safeBeat === 0) {
-            triggerBass(audioCtx, out, now, beatDur * 0.9, chord.bassMidi, style, 1.0);
-            triggerChord(audioCtx, out, now, beatDur * 1.85, chord.chordMidi, style, 1.0, 0.03);
+            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi, style, 1.0);
+            triggerChord(audioCtx, out, now, beatDur * 1.4, chord.chordMidi, style, 1.0, 0.022);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.62, 0.012);
           } else if (safeBeat === 2) {
-            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi + 7, style, 0.88);
-            triggerChord(audioCtx, out, now, beatDur * 1.7, chord.chordMidi, style, 0.8, 0.025);
+            triggerBass(audioCtx, out, now, beatDur * 0.8, chord.bassMidi + 7, style, 0.9);
+            triggerChord(audioCtx, out, now, beatDur * 1.35, chord.chordMidi, style, 0.85, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.62, 0.012);
           } else {
-            triggerBass(audioCtx, out, now, beatDur * 0.55, chord.bassMidi + 12, style, 0.52);
+            triggerBass(audioCtx, out, now, beatDur * 0.55, chord.bassMidi + 12, style, 0.6);
+            triggerChord(
+              audioCtx,
+              out,
+              now + eighth,
+              eighth * 0.85,
+              chord.chordMidi,
+              style,
+              safeBeat === 3 ? 0.72 : 0.66,
+              0.012,
+            );
           }
           break;
         }
         case 'rock': {
-          const eighth = beatDur * 0.5;
           const bassNote = safeBeat === 2 ? chord.bassMidi + 7 : chord.bassMidi;
-          // Driving 8th-note bass pulse
-          triggerBass(audioCtx, out, now, eighth * 0.9, bassNote, style, safeBeat === 0 ? 1.0 : 0.86);
-          triggerBass(audioCtx, out, now + eighth, eighth * 0.85, bassNote, style, 0.68);
+          // Driving 8th-note bass pulse + offbeat chord chugs
+          triggerBass(audioCtx, out, now, eighth * 0.9, bassNote, style, safeBeat === 0 ? 1.0 : 0.88);
+          triggerBass(audioCtx, out, now + eighth, eighth * 0.85, bassNote, style, 0.72);
           if (safeBeat === 0 || safeBeat === 2) {
             triggerChord(
               audioCtx,
               out,
               now,
-              beatDur * 1.6,
+              beatDur * 1.45,
               chord.chordMidi,
               style,
-              safeBeat === 0 ? 1.0 : 0.82,
-              0.018,
+              safeBeat === 0 ? 1.0 : 0.86,
+              0.016,
             );
           }
+          triggerChord(
+            audioCtx,
+            out,
+            now + eighth,
+            eighth * 0.82,
+            chord.chordMidi,
+            style,
+            safeBeat === 1 || safeBeat === 3 ? 0.76 : 0.64,
+            0.01,
+          );
           break;
         }
         case 'pop': {
-          const eighth = beatDur * 0.5;
           if (safeBeat === 0) {
-            triggerBass(audioCtx, out, now, beatDur * 0.95, chord.bassMidi, style, 1.0);
-            triggerChord(audioCtx, out, now, beatDur * 1.8, chord.chordMidi, style, 1.0, 0.025);
+            triggerBass(audioCtx, out, now, beatDur * 0.9, chord.bassMidi, style, 1.0);
+            triggerChord(audioCtx, out, now, beatDur * 1.5, chord.chordMidi, style, 1.0, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.65, 0.012);
           } else if (safeBeat === 1) {
             // Syncopated pop push on the "and" of 2
-            triggerBass(audioCtx, out, now + eighth, eighth * 0.9, chord.bassMidi + 12, style, 0.72);
-            triggerChord(audioCtx, out, now + eighth, beatDur * 0.7, chord.chordMidi, style, 0.65, 0.015);
+            triggerBass(audioCtx, out, now + eighth, eighth * 0.9, chord.bassMidi + 12, style, 0.78);
+            triggerChord(audioCtx, out, now + eighth, beatDur * 0.7, chord.chordMidi, style, 0.74, 0.012);
           } else if (safeBeat === 2) {
-            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi + 7, style, 0.88);
-            triggerChord(audioCtx, out, now, beatDur * 1.6, chord.chordMidi, style, 0.82, 0.025);
+            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi + 7, style, 0.9);
+            triggerChord(audioCtx, out, now, beatDur * 1.4, chord.chordMidi, style, 0.85, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.66, 0.012);
           } else {
-            triggerBass(audioCtx, out, now, beatDur * 0.65, chord.bassMidi, style, 0.65);
+            triggerBass(audioCtx, out, now, beatDur * 0.65, chord.bassMidi, style, 0.7);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.72, 0.012);
           }
           break;
         }
         case 'funk': {
           const sixteenth = beatDur * 0.25;
-          const eighth = beatDur * 0.5;
           if (safeBeat === 0) {
             triggerBass(audioCtx, out, now, beatDur * 0.42, chord.bassMidi, style, 1.0);
-            triggerBass(audioCtx, out, now + sixteenth * 3, sixteenth * 1.2, chord.bassMidi + 12, style, 0.74);
-            triggerChord(audioCtx, out, now, sixteenth * 2.2, chord.chordMidi, style, 0.9, 0.008);
+            triggerBass(audioCtx, out, now + sixteenth * 3, sixteenth * 1.2, chord.bassMidi + 12, style, 0.76);
+            triggerChord(audioCtx, out, now, sixteenth * 2.1, chord.chordMidi, style, 0.92, 0.008);
+            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.5, chord.chordMidi, style, 0.72, 0.006);
           } else if (safeBeat === 1) {
-            triggerBass(audioCtx, out, now + eighth, sixteenth * 1.4, chord.bassMidi + 10, style, 0.78);
-            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.6, chord.chordMidi, style, 0.85, 0.006);
+            triggerBass(audioCtx, out, now + eighth, sixteenth * 1.4, chord.bassMidi + 10, style, 0.8);
+            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.6, chord.chordMidi, style, 0.88, 0.006);
           } else if (safeBeat === 2) {
-            triggerBass(audioCtx, out, now, sixteenth * 1.8, chord.bassMidi + 7, style, 0.88);
-            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.6, chord.chordMidi, style, 0.72, 0.006);
+            triggerBass(audioCtx, out, now, sixteenth * 1.8, chord.bassMidi + 7, style, 0.9);
+            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.6, chord.chordMidi, style, 0.76, 0.006);
           } else {
-            triggerBass(audioCtx, out, now + eighth, sixteenth * 1.5, chord.bassMidi + 12, style, 0.8);
-            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.5, chord.chordMidi, style, 0.78, 0.006);
+            triggerBass(audioCtx, out, now + eighth, sixteenth * 1.5, chord.bassMidi + 12, style, 0.82);
+            triggerChord(audioCtx, out, now + eighth, sixteenth * 1.5, chord.chordMidi, style, 0.82, 0.006);
           }
           break;
         }
         case 'teknik': {
           if (safeBeat === 0) {
             triggerBass(audioCtx, out, now, beatDur * 0.75, chord.bassMidi, style, 1.0);
-            triggerChord(audioCtx, out, now, beatDur * 1.8, chord.chordMidi, style, 0.9, 0.025);
+            triggerChord(audioCtx, out, now, beatDur * 1.5, chord.chordMidi, style, 0.92, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.8, chord.chordMidi, style, 0.56, 0.012);
           } else if (safeBeat === 2) {
-            triggerBass(audioCtx, out, now, beatDur * 0.7, chord.bassMidi + 7, style, 0.8);
+            triggerBass(audioCtx, out, now, beatDur * 0.7, chord.bassMidi + 7, style, 0.84);
+            triggerChord(audioCtx, out, now, beatDur * 1.25, chord.chordMidi, style, 0.74, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.8, chord.chordMidi, style, 0.56, 0.012);
           } else {
-            triggerBass(audioCtx, out, now, beatDur * 0.45, chord.bassMidi + 12, style, 0.45);
+            triggerBass(audioCtx, out, now, beatDur * 0.45, chord.bassMidi + 12, style, 0.54);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.8, chord.chordMidi, style, 0.6, 0.012);
           }
           break;
         }
         case 'imported': {
           if (safeBeat === 0) {
-            triggerBass(audioCtx, out, now, beatDur * 0.95, chord.bassMidi, style, 1.0);
-            triggerChord(audioCtx, out, now, beatDur * 1.85, chord.chordMidi, style, 0.95, 0.028);
+            triggerBass(audioCtx, out, now, beatDur * 0.9, chord.bassMidi, style, 1.0);
+            triggerChord(audioCtx, out, now, beatDur * 1.5, chord.chordMidi, style, 0.96, 0.022);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.64, 0.012);
           } else if (safeBeat === 2) {
-            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi + 7, style, 0.86);
-            triggerChord(audioCtx, out, now, beatDur * 1.65, chord.chordMidi, style, 0.78, 0.025);
+            triggerBass(audioCtx, out, now, beatDur * 0.85, chord.bassMidi + 7, style, 0.88);
+            triggerChord(audioCtx, out, now, beatDur * 1.4, chord.chordMidi, style, 0.82, 0.02);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.64, 0.012);
           } else {
-            triggerBass(audioCtx, out, now, beatDur * 0.55, chord.bassMidi + 12, style, 0.52);
+            triggerBass(audioCtx, out, now, beatDur * 0.55, chord.bassMidi + 12, style, 0.58);
+            triggerChord(audioCtx, out, now + eighth, eighth * 0.85, chord.chordMidi, style, 0.66, 0.012);
           }
           break;
         }
@@ -466,7 +499,7 @@ export function createBackingTrackSynth(
 
     dispose() {
       stopAll();
-      if (ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
+      if (ownsContext && ctx && ctx.state !== 'closed' && typeof ctx.close === 'function') {
         Promise.resolve(ctx.close()).catch((err) => {
           console.warn('BackingTrack AudioContext close error:', err);
         });

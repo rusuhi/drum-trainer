@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { BleClient } from '@capacitor-community/bluetooth-le';
 import * as backingTrackSynthModule from '../../src/audio/backingTrackSynth';
 import * as drumSynthModule from '../../src/audio/drumSynth';
-import { useDrumTrainer } from '../../src/hooks/useDrumTrainer';
+import { LESSON_SECTIONS, useDrumTrainer } from '../../src/hooks/useDrumTrainer';
 import { useWakeLock } from '../../src/hooks/useWakeLock';
 import type { Lesson } from '../../src/types/drum';
 
@@ -304,6 +304,7 @@ describe('useDrumTrainer', () => {
     const playVoiceSpy = vi.fn();
     const playMetronomeClickSpy = vi.fn();
     const mockSynth: drumSynthModule.DrumSynth = {
+      getAudioContext: vi.fn(() => new AudioContext()),
       resume: vi.fn().mockResolvedValue(undefined),
       setVolume: vi.fn(),
       playVoice: playVoiceSpy,
@@ -839,13 +840,14 @@ describe('useDrumTrainer', () => {
 
     expect(result.current.mutedPads).toEqual([]);
     expect(result.current.gapClickMode).toBe('off');
-    expect(result.current.backingTrackEnabled).toBe(false);
-    expect(result.current.backingTrackVolume).toBe(0.55);
+    expect(result.current.backingTrackEnabled).toBe(true);
+    expect(result.current.backingTrackVolume).toBe(0.7);
 
     act(() => {
       result.current.toggleMutePad('snare');
       result.current.toggleMutePad('kick');
       result.current.setGapClickMode('3+1');
+      result.current.setBackingTrackEnabled(false);
       result.current.setBackingTrackEnabled(true);
       result.current.setBackingTrackVolume(0.8);
     });
@@ -1218,6 +1220,141 @@ describe('useDrumTrainer', () => {
     // Active play was ~5.2s (2.0s + 3.2s), NOT 185s (which includes 180s paused time)
     expect(result.current.analytics.totalPracticeSeconds).toBeLessThan(15);
     expect(result.current.analytics.totalPracticeSeconds).toBeGreaterThanOrEqual(4);
+
+    unmount();
+  });
+
+  it('shares one AudioContext between drumSynth and backingTrackSynth without double-closing on unmount', () => {
+    const createBackingSpy = vi.spyOn(backingTrackSynthModule, 'createBackingTrackSynth');
+    const createdContexts: Array<{ close: ReturnType<typeof vi.fn> }> = [];
+    const BaseAudioContext = globalThis.AudioContext;
+    class TrackingAudioContext extends BaseAudioContext {
+      constructor() {
+        super();
+        createdContexts.push(this as unknown as { close: ReturnType<typeof vi.fn> });
+      }
+    }
+    vi.stubGlobal('AudioContext', TrackingAudioContext);
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    expect(createBackingSpy).toHaveBeenCalledWith(expect.any(Function), {
+      ownsContext: false,
+    });
+
+    // Trigger both drum and backing audio; both must share the single created AudioContext
+    act(() => {
+      result.current.triggerVirtualPad('snare', 100, 'touch');
+      result.current.setBackingTrackEnabled(true);
+    });
+
+    expect(createdContexts).toHaveLength(1);
+
+    unmount();
+    expect(createdContexts[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports LESSON_SECTIONS, selectSection, advanceToNextSection, skipToPlay, and persists completedSections', () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    expect(LESSON_SECTIONS.map((s) => s.id)).toEqual([
+      'watch_try',
+      'groove_grid',
+      'read_play',
+      'perform',
+    ]);
+    expect(result.current.activeSection).toBe('watch_try');
+    expect(result.current.completedSections).toEqual([]);
+
+    // 1. skipToPlay from intro transitions straight to play
+    act(() => {
+      result.current.skipToPlay();
+    });
+    expect(result.current.guidedStage).toBe('play');
+    expect(result.current.snapshot.isDemo).toBe(false);
+    expect(result.current.snapshot.phase).toBe('count_in');
+
+    // 2. selectSection('watch_try', { autoStart: false }) sets 0.85 tempoScale & 2-measure loop
+    act(() => {
+      result.current.selectSection('watch_try', { autoStart: false });
+    });
+    expect(result.current.activeSection).toBe('watch_try');
+    expect(result.current.visualMode).toBe('grid');
+    expect(result.current.snapshot.tempoScale).toBe(0.85);
+    expect(result.current.snapshot.loopRange).toEqual({
+      enabled: true,
+      startMeasure: 1,
+      endMeasure: 2,
+    });
+
+    // 3. selectSection('watch_try') starts watch demo, and skipToPlay skips watch -> play
+    act(() => {
+      result.current.selectSection('watch_try');
+    });
+    expect(result.current.guidedStage).toBe('watch');
+    expect(result.current.snapshot.isDemo).toBe(true);
+
+    act(() => {
+      result.current.skipToPlay();
+    });
+    expect(result.current.guidedStage).toBe('play');
+    expect(result.current.snapshot.isDemo).toBe(false);
+
+    // 4. selectSection('read_play') switches visualMode to 'staff', tempoScale to 1.0, clears loop
+    act(() => {
+      result.current.selectSection('read_play');
+    });
+    expect(result.current.activeSection).toBe('read_play');
+    expect(result.current.visualMode).toBe('staff');
+    expect(result.current.snapshot.tempoScale).toBe(1.0);
+    expect(result.current.snapshot.loopRange.enabled).toBe(false);
+    expect(result.current.snapshot.isDemo).toBe(false);
+
+    // Completing play records 'read_play' in completedSections
+    act(() => {
+      vi.advanceTimersByTime(25_000);
+    });
+    expect(result.current.snapshot.phase).toBe('completed');
+    expect(result.current.completedSections).toEqual(['read_play']);
+    expect(result.current.records[result.current.activeLesson.id].completedSections).toEqual([
+      'read_play',
+    ]);
+
+    // 5. advanceToNextSection steps watch_try -> groove_grid -> read_play -> perform -> false
+    act(() => {
+      result.current.selectSection('watch_try', { autoStart: false });
+    });
+    let stepped = false;
+    act(() => {
+      stepped = result.current.advanceToNextSection();
+    });
+    expect(stepped).toBe(true);
+    expect(result.current.activeSection).toBe('groove_grid');
+    expect(result.current.visualMode).toBe('grid');
+    expect(result.current.snapshot.tempoScale).toBe(0.9);
+
+    act(() => {
+      stepped = result.current.advanceToNextSection();
+    });
+    expect(stepped).toBe(true);
+    expect(result.current.activeSection).toBe('read_play');
+    expect(result.current.visualMode).toBe('staff');
+    expect(result.current.snapshot.tempoScale).toBe(1.0);
+
+    act(() => {
+      stepped = result.current.advanceToNextSection();
+    });
+    expect(stepped).toBe(true);
+    expect(result.current.activeSection).toBe('perform');
+    expect(result.current.visualMode).toBe('grid');
+    expect(result.current.snapshot.tempoScale).toBe(1.0);
+
+    act(() => {
+      stepped = result.current.advanceToNextSection();
+    });
+    expect(stepped).toBe(false);
+    expect(result.current.activeSection).toBe('perform');
 
     unmount();
   });

@@ -35,6 +35,8 @@ import type {
   Lesson,
   LessonNote,
   LessonRecord,
+  LessonSectionId,
+  LessonSectionMeta,
   MidiAdapter,
   MidiAdapterStatus,
   MidiMappingConfig,
@@ -46,6 +48,46 @@ import type {
   UserPreferences,
   VisualMode,
 } from '../types/drum';
+
+export const LESSON_SECTIONS: readonly LessonSectionMeta[] = [
+  {
+    id: 'watch_try',
+    order: 1,
+    label: 'İzle & Dene',
+    shortLabel: 'İzle',
+    visualMode: 'grid',
+    tempoScale: 0.85,
+    backingTrackDefault: true,
+    measureLimit: 2,
+  },
+  {
+    id: 'groove_grid',
+    order: 2,
+    label: 'Temel & Groove',
+    shortLabel: 'Groove',
+    visualMode: 'grid',
+    tempoScale: 0.9,
+    backingTrackDefault: true,
+  },
+  {
+    id: 'read_play',
+    order: 3,
+    label: 'Nota Oku & Çal',
+    shortLabel: 'Nota',
+    visualMode: 'staff',
+    tempoScale: 1.0,
+    backingTrackDefault: true,
+  },
+  {
+    id: 'perform',
+    order: 4,
+    label: 'Performans',
+    shortLabel: 'Performans',
+    visualMode: 'grid',
+    tempoScale: 1.0,
+    backingTrackDefault: true,
+  },
+];
 
 export interface UseDrumTrainerResult {
   lessons: Lesson[];
@@ -123,6 +165,14 @@ export interface UseDrumTrainerResult {
   resetAnalytics: () => void;
   handsFreePauseEnabled: boolean;
   setHandsFreePauseEnabled: (enabled: boolean) => void;
+  activeSection: LessonSectionId;
+  completedSections: LessonSectionId[];
+  selectSection: (
+    sectionId: LessonSectionId,
+    options?: { autoStart?: boolean },
+  ) => void;
+  advanceToNextSection: () => boolean;
+  skipToPlay: () => void;
 }
 
 const ALL_PADS: KitPadId[] = [
@@ -284,6 +334,14 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const [records, setRecords] = useState<Record<string, LessonRecord>>(() =>
     loadLessonRecords(),
+  );
+  const [activeSection, setActiveSection] = useState<LessonSectionId>(() =>
+    initialPrefs.guidedFlowEnabled ? 'watch_try' : 'groove_grid',
+  );
+  const activeSectionRef = useRef<LessonSectionId>(activeSection);
+  const completedSections = useMemo<LessonSectionId[]>(
+    () => records[activeLesson.id]?.completedSections ?? [],
+    [records, activeLesson.id],
   );
   const [analytics, setAnalytics] = useState<PracticeAnalytics>(() =>
     loadPracticeAnalytics(),
@@ -491,11 +549,15 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   }, []);
 
   useEffect(() => {
-    const backing = createBackingTrackSynth();
+    const backing = createBackingTrackSynth(
+      () => synthRef.current!.getAudioContext(),
+      { ownsContext: false },
+    );
     backing.setEnabled(prefsRef.current.backingTrackEnabled);
     backing.setVolume(prefsRef.current.backingTrackVolume);
     backingSynthRef.current = backing;
     const unlockBackingAudio = () => {
+      void synthRef.current?.resume();
       if (prefsRef.current.backingTrackEnabled) {
         void backing.resume();
       }
@@ -523,6 +585,11 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const setGuidedStageSync = useCallback((stage: GuidedStage) => {
     guidedStageRef.current = stage;
     setGuidedStage(stage);
+  }, []);
+
+  const setActiveSectionSync = useCallback((sectionId: LessonSectionId) => {
+    activeSectionRef.current = sectionId;
+    setActiveSection(sectionId);
   }, []);
 
   const setIntroStateSync = useCallback(
@@ -737,6 +804,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
             const nextRecords = saveLessonRecord(
               nextSnap.stats,
               activeLessonRef.current.id,
+              activeSectionRef.current,
             );
             setRecords(nextRecords);
             const nextAnalytics = recordPracticeSession(
@@ -1118,9 +1186,11 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       if (prefsRef.current.guidedFlowEnabled) {
         setGuidedStageSync('intro');
         setIntroStateSync(0, nextPads[0] ?? null, null);
+        setActiveSectionSync('watch_try');
       } else {
         setGuidedStageSync('free');
         setIntroStateSync(0, null, null);
+        setActiveSectionSync('groove_grid');
       }
 
       const nextEngine = createEngineForLesson(lesson);
@@ -1137,6 +1207,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       clearIntroTimer,
       createEngineForLesson,
       resetSessionClock,
+      setActiveSectionSync,
       setGuidedStageSync,
       setIntroStateSync,
     ],
@@ -1830,21 +1901,101 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       if (enabled) {
         setGuidedStageSync('intro');
         setIntroStateSync(0, pads[0] ?? null, null);
+        setActiveSectionSync('watch_try');
       } else {
         setGuidedStageSync('free');
         setIntroStateSync(0, null, null);
+        setActiveSectionSync('groove_grid');
       }
     },
     [
       cancelLatencyCalibration,
       clearIntroTimer,
       resetSessionClock,
+      setActiveSectionSync,
       setGuidedStageSync,
       setIntroStateSync,
       syncGuidePulses,
       updatePreferences,
     ],
   );
+
+  const selectSection = useCallback(
+    (sectionId: LessonSectionId, options?: { autoStart?: boolean }) => {
+      const section = LESSON_SECTIONS.find((s) => s.id === sectionId);
+      if (!section) return;
+
+      setActiveSectionSync(section.id);
+      setVisualMode(section.visualMode);
+      setTempoScale(section.tempoScale);
+
+      if (section.backingTrackDefault) {
+        backingSynthRef.current?.setEnabled(true);
+        if (!prefsRef.current.backingTrackEnabled) {
+          updatePreferences({ backingTrackEnabled: true });
+        }
+      }
+
+      savedLoopRef.current = null;
+      const engine = engineRef.current;
+      if (engine) {
+        const totalMeasures = Math.max(
+          1,
+          activeLessonRef.current.totalMeasures || 1,
+        );
+        if (section.measureLimit !== undefined) {
+          const endMeasure = Math.min(totalMeasures, section.measureLimit);
+          engine.setLoopRange(1, endMeasure, true);
+        } else {
+          engine.setLoopRange(1, totalMeasures, false);
+        }
+      }
+
+      void synthRef.current?.resume();
+      if (section.backingTrackDefault || prefsRef.current.backingTrackEnabled) {
+        void backingSynthRef.current?.resume();
+      }
+
+      if (options?.autoStart !== false) {
+        if (section.id === 'watch_try') {
+          startWatchAndListen();
+        } else {
+          startYourTurn();
+        }
+      } else if (engine) {
+        setSnapshot(engine.getSnapshot());
+      }
+    },
+    [
+      setActiveSectionSync,
+      setTempoScale,
+      setVisualMode,
+      startWatchAndListen,
+      startYourTurn,
+      updatePreferences,
+    ],
+  );
+
+  const advanceToNextSection = useCallback((): boolean => {
+    const currentIdx = LESSON_SECTIONS.findIndex(
+      (s) => s.id === activeSectionRef.current,
+    );
+    if (currentIdx < 0 || currentIdx >= LESSON_SECTIONS.length - 1) {
+      return false;
+    }
+    const nextSection = LESSON_SECTIONS[currentIdx + 1];
+    selectSection(nextSection.id, { autoStart: true });
+    return true;
+  }, [selectSection]);
+
+  const skipToPlay = useCallback(() => {
+    clearIntroTimer();
+    void synthRef.current?.resume();
+    if (prefsRef.current.backingTrackEnabled) {
+      void backingSynthRef.current?.resume();
+    }
+    startYourTurn();
+  }, [clearIntroTimer, startYourTurn]);
 
   const setLoopRange = useCallback(
     (startMeasure: number, endMeasure: number, enabled: boolean) => {
@@ -1939,5 +2090,10 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     resetAnalytics,
     handsFreePauseEnabled: prefs.handsFreePauseEnabled,
     setHandsFreePauseEnabled,
+    activeSection,
+    completedSections,
+    selectSection,
+    advanceToNextSection,
+    skipToPlay,
   };
 }

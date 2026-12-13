@@ -1,6 +1,7 @@
 import type { DrumVoice } from '../types/drum';
 
 export interface DrumSynth {
+  getAudioContext(): AudioContext;
   resume(): Promise<void>;
   setVolume(volume: number): void;
   playVoice(voice: DrumVoice, velocity?: number, whenSeconds?: number): void;
@@ -256,6 +257,10 @@ export function createDrumSynth(
   };
 
   return {
+    getAudioContext() {
+      return ensureContext().audioCtx;
+    },
+
     async resume() {
       const { audioCtx } = ensureContext();
       if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {

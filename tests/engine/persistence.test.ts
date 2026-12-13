@@ -147,8 +147,8 @@ describe('persistence', () => {
       guidedFlowEnabled: true,
       autoSpeedUpEnabled: false,
       gapClickMode: 'off',
-      backingTrackEnabled: false,
-      backingTrackVolume: 0.55,
+      backingTrackEnabled: true,
+      backingTrackVolume: 0.7,
       handsFreePauseEnabled: true,
     });
     expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
@@ -211,7 +211,7 @@ describe('persistence', () => {
     expect(fallback.guidedFlowEnabled).toBe(true);
     expect(fallback.autoSpeedUpEnabled).toBe(false);
     expect(fallback.gapClickMode).toBe('off');
-    expect(fallback.backingTrackEnabled).toBe(false);
+    expect(fallback.backingTrackEnabled).toBe(true);
     expect(fallback.backingTrackVolume).toBe(1);
     expect(fallback.handsFreePauseEnabled).toBe(true);
 
@@ -320,6 +320,55 @@ describe('persistence', () => {
     saveLessonRecord(makeStats({ accuracy: 92 }), 'lesson-01');
     const rLow = saveLessonRecord(makeStats({ accuracy: 89 }), 'lesson-01');
     expect(rLow['lesson-01'].consecutiveHighAccuracy).toBe(0);
+  });
+
+  it('sanitizes, deduplicates, and roundtrips LessonRecord.completedSections while remaining backwards-compatible', () => {
+    // Legacy record without completedSections keeps completedSections undefined
+    localStorage.setItem(
+      STORAGE_KEYS.RECORDS,
+      JSON.stringify({
+        'lesson-legacy': {
+          lessonId: 'lesson-legacy',
+          bestAccuracy: 80,
+          bestScore: 500,
+          bestCombo: 5,
+          playCount: 1,
+          lastPlayedAt: '2026-01-01T00:00:00.000Z',
+          consecutiveHighAccuracy: 0,
+        },
+        'lesson-dirty': {
+          lessonId: 'lesson-dirty',
+          bestAccuracy: 90,
+          bestScore: 900,
+          bestCombo: 8,
+          playCount: 2,
+          lastPlayedAt: '2026-01-02T00:00:00.000Z',
+          consecutiveHighAccuracy: 1,
+          completedSections: ['watch_try', 'bogus_section', 'watch_try', 42, 'read_play'],
+        },
+      }),
+    );
+
+    const loaded = loadLessonRecords();
+    expect(loaded['lesson-legacy'].completedSections).toBeUndefined();
+    expect(loaded['lesson-dirty'].completedSections).toEqual(['watch_try', 'read_play']);
+
+    // Saving a new section merges without duplicates and preserves prior sections on 2-arg save
+    const after1 = saveLessonRecord(makeStats(), 'lesson-02', 'watch_try');
+    expect(after1['lesson-02'].completedSections).toEqual(['watch_try']);
+
+    const afterDup = saveLessonRecord(makeStats(), 'lesson-02', 'watch_try');
+    expect(afterDup['lesson-02'].completedSections).toEqual(['watch_try']);
+
+    const after2 = saveLessonRecord(makeStats(), 'lesson-02', 'read_play');
+    expect(after2['lesson-02'].completedSections).toEqual(['watch_try', 'read_play']);
+
+    const afterTwoArg = saveLessonRecord(makeStats(), 'lesson-02');
+    expect(afterTwoArg['lesson-02'].completedSections).toEqual(['watch_try', 'read_play']);
+    expect(loadLessonRecords()['lesson-02'].completedSections).toEqual([
+      'watch_try',
+      'read_play',
+    ]);
   });
 
   it('tracks PracticeAnalytics streakDays, perPad misses & deltas, and resets cleanly', () => {

@@ -24,6 +24,18 @@ export type KitPadId =
 
 export type VisualMode = 'grid' | 'staff' | 'waterfall';
 export type GuidedStage = 'intro' | 'watch' | 'play' | 'summary' | 'free';
+export type LessonSectionId = 'watch_try' | 'groove_grid' | 'read_play' | 'perform';
+
+export interface LessonSectionMeta {
+  id: LessonSectionId;
+  order: 1 | 2 | 3 | 4;
+  label: string;
+  shortLabel: string;
+  visualMode: VisualMode;
+  tempoScale: number;
+  backingTrackDefault: boolean;
+  measureLimit?: number;
+}
 export type MidiConnectionKind = 'ble' | 'usb' | 'none';
 export type MidiConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
 export type NoteDynamic = 'ghost' | 'normal' | 'accent';
@@ -179,6 +191,7 @@ export interface LessonRecord {
   playCount: number;
   lastPlayedAt: string;
   consecutiveHighAccuracy: number;
+  completedSections?: LessonSectionId[];
 }
 
 export interface UserPreferences {
