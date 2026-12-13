@@ -63,16 +63,24 @@ function readJson(key: string): unknown | null {
   }
 }
 
-function writeJson(key: string, value: unknown, errorMessage?: string): void {
+function writeJson(
+  key: string,
+  value: unknown,
+  options?: { throwOnError?: boolean; errorMessage?: string },
+): boolean {
   const storage = getStorage();
-  if (!storage) return;
+  if (!storage) return false;
   try {
     storage.setItem(key, JSON.stringify(value));
+    return true;
   } catch (err) {
     console.warn(`localStorage yazma hatası (${key}):`, err);
-    throw new Error(
-      errorMessage ?? 'Tarayıcı depolama alanına yazılamadı.',
-    );
+    if (options?.throwOnError === true) {
+      throw new Error(
+        options.errorMessage ?? 'Tarayıcı depolama alanına yazılamadı.',
+      );
+    }
+    return false;
   }
 }
 
@@ -260,22 +268,17 @@ export function saveImportedLesson(lesson: Lesson): Lesson[] {
     idx >= 0
       ? current.map((item, i) => (i === idx ? normalized : item))
       : [...current, normalized];
-  writeJson(
-    STORAGE_KEYS.IMPORTED_LESSONS,
-    next,
-    'Tarayıcı depolama alanı dolu olduğu için ders kaydedilemedi.',
-  );
+  writeJson(STORAGE_KEYS.IMPORTED_LESSONS, next, {
+    throwOnError: true,
+    errorMessage: 'Tarayıcı depolama alanı dolu olduğu için ders kaydedilemedi.',
+  });
   return next;
 }
 
 export function deleteImportedLesson(lessonId: string): Lesson[] {
   const current = loadImportedLessons();
   const next = current.filter((item) => item.id !== lessonId);
-  writeJson(
-    STORAGE_KEYS.IMPORTED_LESSONS,
-    next,
-    'İçe aktarılan ders depolama alanından silinemedi.',
-  );
+  writeJson(STORAGE_KEYS.IMPORTED_LESSONS, next);
   return next;
 }
 

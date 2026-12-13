@@ -123,4 +123,16 @@ describe('smfParser', () => {
       parseSmfToLesson(makeSmfBuffer(0, 480, [nonDrumTrack]), 'PianoOnly.mid'),
     ).toThrowError(/Kanal 10/i);
   });
+
+  it('throws SmfParseError on corrupt tempo event (micros = 1 / >1000 BPM)', () => {
+    const corruptTempoTrack = [
+      0x00, 0xff, 0x51, 0x03, 0x00, 0x00, 0x01, // 1 us/quarter => 60,000,000 BPM
+      0x00, 0x99, 36, 100,
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+
+    expect(() =>
+      parseSmfToLesson(makeSmfBuffer(0, 480, [corruptTempoTrack]), 'CorruptTempo.mid'),
+    ).toThrowError(SmfParseError);
+  });
 });

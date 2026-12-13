@@ -210,9 +210,14 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
         }
         if (metaType === 0x51 && metaData.length >= 3 && bpm === null) {
           const micros = (metaData[0] << 16) | (metaData[1] << 8) | metaData[2];
-          if (micros > 0) {
-            bpm = Math.max(1, Math.round(60_000_000 / micros));
+          if (micros <= 0) {
+            throw new SmfParseError('Geçersiz tempo (BPM) değeri bulundu.');
           }
+          const quarterBpm = Math.max(1, Math.round(60_000_000 / micros));
+          if (quarterBpm > 1000) {
+            throw new SmfParseError('Geçersiz tempo (BPM) değeri bulundu.');
+          }
+          bpm = quarterBpm;
         } else if (metaType === 0x58 && metaData.length >= 2 && !hasTimeSig) {
           const num = metaData[0];
           const den = 2 ** metaData[1];

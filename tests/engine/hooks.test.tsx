@@ -198,4 +198,58 @@ describe('useDrumTrainer', () => {
 
     unmount();
   });
+
+  it('keeps updating state and MIDI Learn cleanly when localStorage.setItem throws QuotaExceededError', async () => {
+    const mockPort: {
+      id: string;
+      name: string;
+      onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
+    } = {
+      id: 'usb-1',
+      name: 'Test USB Drum',
+      onmidimessage: null,
+    };
+
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue({
+        inputs: new Map([['usb-1', mockPort]]),
+        onstatechange: null,
+      }),
+    });
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    await act(async () => {
+      await result.current.connectUsb('usb-1');
+    });
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    });
+
+    act(() => {
+      result.current.setVisualMode('staff');
+      result.current.setTempoScale(1.1);
+      result.current.updateMidiConfig({ latencyOffsetMs: -25 });
+      result.current.startMidiLearn('snare');
+    });
+
+    expect(result.current.visualMode).toBe('staff');
+    expect(result.current.snapshot.tempoScale).toBe(1.1);
+    expect(result.current.midiConfig.latencyOffsetMs).toBe(-25);
+    expect(result.current.learningVoice).toBe('snare');
+
+    act(() => {
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 77, 105]),
+        timeStamp: performance.now(),
+      });
+    });
+
+    expect(result.current.midiConfig.noteToVoice[77]).toBe('snare');
+    expect(result.current.learningVoice).toBeNull();
+
+    unmount();
+  });
 });

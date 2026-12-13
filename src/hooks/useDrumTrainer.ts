@@ -442,9 +442,10 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
       if (pendingLearn && msg.type === 'note_on' && msg.velocity > 0) {
         const nextCfg = router.setNoteMapping(msg.note, pendingLearn);
-        saveMidiConfig(nextCfg);
+        midiConfigRef.current = nextCfg;
         setMidiConfig(nextCfg);
         setLearningVoice(null);
+        saveMidiConfig(nextCfg);
 
         monitorSeqRef.current += 1;
         const entry: RawMidiMonitorEntry = {
@@ -528,8 +529,8 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     (patch: Partial<UserPreferences>) => {
       const next = { ...prefsRef.current, ...patch };
       prefsRef.current = next;
-      saveUserPreferences(next);
       setPrefs(next);
+      saveUserPreferences(next);
     },
     [],
   );
@@ -640,24 +641,24 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const updateMidiConfig = useCallback((patch: Partial<MidiMappingConfig>) => {
     const nextCfg = routerRef.current!.updateConfig(patch);
     midiConfigRef.current = nextCfg;
-    saveMidiConfig(nextCfg);
     setMidiConfig(nextCfg);
     engineRef.current?.setMidiOptions({
       latencyOffsetMs: nextCfg.latencyOffsetMs,
       relaxedHiHatScoring: nextCfg.relaxedHiHatScoring,
     });
+    saveMidiConfig(nextCfg);
   }, []);
 
   const resetMidiDefaults = useCallback(() => {
     const nextCfg = routerRef.current!.resetToDefaults();
     midiConfigRef.current = nextCfg;
-    saveMidiConfig(nextCfg);
     setMidiConfig(nextCfg);
     setLearningVoice(null);
     engineRef.current?.setMidiOptions({
       latencyOffsetMs: nextCfg.latencyOffsetMs,
       relaxedHiHatScoring: nextCfg.relaxedHiHatScoring,
     });
+    saveMidiConfig(nextCfg);
   }, []);
 
   const activateLesson = useCallback(

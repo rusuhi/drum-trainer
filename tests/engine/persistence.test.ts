@@ -178,6 +178,18 @@ describe('persistence', () => {
     expect(() => saveImportedLesson(imported)).toThrow(
       'Tarayıcı depolama alanı dolu olduğu için ders kaydedilemedi.',
     );
+    expect(() => saveMidiConfig(createDefaultMidiConfig())).not.toThrow();
+    expect(() =>
+      saveUserPreferences({
+        visualMode: 'staff',
+        tempoScale: 1,
+        waitMode: false,
+        metronomeEnabled: true,
+        volume: 0.85,
+      }),
+    ).not.toThrow();
+    expect(() => deleteImportedLesson('smf-quota-test')).not.toThrow();
+    expect(() => saveLessonRecord(makeStats(), 'lesson-01')).not.toThrow();
 
     vi.restoreAllMocks();
 
