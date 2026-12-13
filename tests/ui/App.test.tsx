@@ -398,13 +398,24 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(screen.getByText('Mükemmel')).toBeInTheDocument();
     expect(screen.getByText('Kaçtı')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('summary-replay-btn'));
+    const continueBtn = screen.getByTestId('summary-continue-btn');
+    const replayBtn = screen.getByTestId('summary-replay-btn');
+    expect(continueBtn).toHaveTextContent('→ SNARE');
+    expect(replayBtn).toHaveTextContent('↻ KICK');
+    expect(continueBtn.className).toContain('w-24');
+    expect(continueBtn.className).toContain('h-24');
+    expect(replayBtn.className).toContain('w-24');
+    expect(replayBtn.className).toContain('h-24');
+    const actionsWrapper = continueBtn.parentElement;
+    expect(actionsWrapper).not.toBeNull();
+    expect(actionsWrapper?.className).toContain('flex-row');
+    expect(actionsWrapper?.className).not.toContain('sm:flex-col');
+    expect(actionsWrapper?.className).not.toContain('md:flex-col');
+
+    fireEvent.click(replayBtn);
     expect(onReplay).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByTestId('summary-continue-btn')).toHaveTextContent('→ SNARE');
-    expect(screen.getByTestId('summary-replay-btn')).toHaveTextContent('↻ KICK');
-
-    fireEvent.click(screen.getByTestId('summary-continue-btn'));
+    fireEvent.click(continueBtn);
     expect(onNextLesson).toHaveBeenCalledTimes(1);
   });
 

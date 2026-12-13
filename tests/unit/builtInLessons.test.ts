@@ -59,14 +59,14 @@ describe('builtInLessons', () => {
 
   it('enriches starter lessons 1, 2, 3, 5, 6 with varied rhythmic measures while preserving pad sets', () => {
     const expectations = [
-      { id: 'lesson-01-snare-ikilik', voices: ['snare'] },
-      { id: 'lesson-02-snare-dortluk', voices: ['snare'] },
-      { id: 'lesson-03-kick-ikilik-dortluk', voices: ['kick'] },
-      { id: 'lesson-05-kick-snare-ikilik', voices: ['kick', 'snare'] },
-      { id: 'lesson-06-kick-snare-dortluk', voices: ['kick', 'snare'] },
+      { id: 'lesson-01-snare-ikilik', voices: ['snare'], expectedIntervals: [2, 1, 0.5] },
+      { id: 'lesson-02-snare-dortluk', voices: ['snare'], expectedIntervals: [1, 0.5] },
+      { id: 'lesson-03-kick-ikilik-dortluk', voices: ['kick'], expectedIntervals: [2, 1, 0.5] },
+      { id: 'lesson-05-kick-snare-ikilik', voices: ['kick', 'snare'], expectedIntervals: [2, 1, 0.5] },
+      { id: 'lesson-06-kick-snare-dortluk', voices: ['kick', 'snare'], expectedIntervals: [1, 0.5] },
     ];
 
-    for (const { id, voices } of expectations) {
+    for (const { id, voices, expectedIntervals } of expectations) {
       const lesson = BUILT_IN_LESSONS.find((l) => l.id === id);
       expect(lesson).toBeDefined();
       if (!lesson) continue;
@@ -77,18 +77,31 @@ describe('builtInLessons', () => {
       expect(lessonVoices).toEqual([...voices].sort());
 
       const measureSignatures = new Set<string>();
+      const interOnsetIntervals = new Set<number>();
+
       for (let m = 0; m < lesson.totalMeasures; m += 1) {
         const start = m * lesson.beatsPerMeasure;
         const end = start + lesson.beatsPerMeasure;
         const barNotes = lesson.notes
           .filter((n) => n.beat >= start && n.beat < end)
-          .map((n) => `${n.voice}@${n.beat - start}`);
+          .sort((a, b) => a.beat - b.beat);
         expect(barNotes.length).toBeGreaterThan(0);
-        measureSignatures.add(barNotes.join(','));
+
+        const uniqueBeats = [...new Set(barNotes.map((n) => n.beat))];
+        for (let i = 1; i < uniqueBeats.length; i += 1) {
+          const delta = Math.round((uniqueBeats[i] - uniqueBeats[i - 1]) * 1000) / 1000;
+          interOnsetIntervals.add(delta);
+        }
+
+        measureSignatures.add(
+          barNotes.map((n) => `${n.voice}@${n.beat - start}`).join(','),
+        );
       }
 
       expect(measureSignatures.size).toBeGreaterThanOrEqual(3);
-      expect(lesson.notes.some((n) => (n.beat * 2) % 2 === 1)).toBe(true);
+      for (const interval of expectedIntervals) {
+        expect(interOnsetIntervals.has(interval)).toBe(true);
+      }
     }
   });
 });

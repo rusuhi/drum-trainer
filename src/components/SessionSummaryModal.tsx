@@ -237,7 +237,7 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
         </div>
 
         {/* Right: Large Glowing Circular Hands-Free Action Buttons */}
-        <div className="flex flex-row sm:flex-col items-center justify-center gap-2.5 sm:pl-3 sm:border-l sm:border-slate-800/80 shrink-0">
+        <div className="flex flex-row items-center justify-center gap-2.5 sm:pl-3 sm:border-l sm:border-slate-800/80 shrink-0">
           <button
             type="button"
             data-testid="summary-continue-btn"
