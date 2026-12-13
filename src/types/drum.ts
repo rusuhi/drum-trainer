@@ -22,7 +22,8 @@ export type KitPadId =
   | 'tom3'
   | 'ride';
 
-export type VisualMode = 'waterfall' | 'staff';
+export type VisualMode = 'grid' | 'staff' | 'waterfall';
+export type GuidedStage = 'intro' | 'watch' | 'play' | 'summary' | 'free';
 export type MidiConnectionKind = 'ble' | 'usb' | 'none';
 export type MidiConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
 
@@ -152,6 +153,8 @@ export interface UserPreferences {
   waitMode: boolean;
   metronomeEnabled: boolean;
   volume: number; // 0..1
+  muteUserHitSynthOnMidi: boolean;
+  guidedFlowEnabled: boolean;
 }
 
 export interface RawMidiMonitorEntry {

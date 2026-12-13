@@ -1,12 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '../../src/App';
+import { Csd15DrumKit } from '../../src/components/Csd15DrumKit';
 import { MidiSetupModal } from '../../src/components/MidiSetupModal';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
-import type { PracticeStats } from '../../src/types/drum';
+import type { KitPadId, PadGlowState, PracticeStats } from '../../src/types/drum';
 
 class StubAudioContext {
   currentTime = 0;
@@ -59,7 +60,22 @@ class StubAudioContext {
   }));
 }
 
-describe('CSD15 Drum Trainer UI', () => {
+function createEmptyGlows(): Record<KitPadId, PadGlowState> {
+  const entry = (): PadGlowState => ({ intensity: 0, lastHitMs: 0 });
+  return {
+    hihat: entry(),
+    hihat_pedal: entry(),
+    crash: entry(),
+    snare: entry(),
+    tom1: entry(),
+    kick: entry(),
+    tom2: entry(),
+    tom3: entry(),
+    ride: entry(),
+  };
+}
+
+describe('CSD15 Drum Trainer v2 UI', () => {
   beforeAll(() => {
     Object.defineProperty(window, 'AudioContext', {
       writable: true,
@@ -77,23 +93,30 @@ describe('CSD15 Drum Trainer UI', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
   });
 
-  it('renders TopHud, WaterfallCanvas by default, and all 9 CSD15 drum pads', () => {
+  it('renders MinimalTopBar, RhythmGridCanvas by default, and all 9 CSD15 drum pads', () => {
     render(<App />);
 
-    expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/BLE \/ USB \/ Sanal Kit/i);
-    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(
+    expect(screen.getByTestId('pause-menu-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
       BUILT_IN_LESSONS[0].title,
     );
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Enstrümanları Tanı',
+    );
+    expect(screen.getByTestId('midi-setup-btn')).toHaveTextContent(/Kit \/ MIDI/i);
+    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(/65 BPM/i);
     expect(screen.getByTestId('hud-accuracy')).toHaveTextContent('100%');
     expect(screen.getByTestId('hud-combo')).toHaveTextContent('x0');
 
-    expect(screen.getByTestId('waterfall-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
     expect(screen.queryByTestId('staff-canvas')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waterfall-canvas')).not.toBeInTheDocument();
 
-    const padIds = [
+    const padIds: KitPadId[] = [
       'hihat',
       'hihat_pedal',
       'crash',
@@ -103,27 +126,39 @@ describe('CSD15 Drum Trainer UI', () => {
       'tom2',
       'tom3',
       'ride',
-    ] as const;
+    ];
 
     for (const padId of padIds) {
       const padEl = screen.getByTestId(`pad-${padId}`);
       expect(padEl).toBeInTheDocument();
       expect(padEl).toHaveAttribute('data-active', 'false');
     }
+
+    expect(screen.getByTestId('pad-snare')).toHaveAttribute('data-lesson-active', 'true');
+    expect(screen.getByTestId('pad-kick')).toHaveAttribute('data-lesson-active', 'true');
+    expect(screen.getByTestId('pad-tom1')).toHaveAttribute('data-lesson-active', 'false');
+    expect(screen.getByTestId('intro-target-halo-snare')).toBeInTheDocument();
   });
 
-  it('switches cleanly between Şelale (Waterfall) and Nota (Staff) modes', () => {
+  it('switches between Izgara (grid), Nota (staff), and Şelale (waterfall) modes inside PauseMenuModal', () => {
     render(<App />);
 
-    expect(screen.getByTestId('waterfall-canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mode-staff'));
     expect(screen.getByTestId('staff-canvas')).toBeInTheDocument();
-    expect(screen.queryByTestId('waterfall-canvas')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('grid-canvas')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mode-waterfall'));
     expect(screen.getByTestId('waterfall-canvas')).toBeInTheDocument();
     expect(screen.queryByTestId('staff-canvas')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('mode-grid'));
+    expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+    expect(screen.queryByTestId('waterfall-canvas')).not.toBeInTheDocument();
   });
 
   it('lights up virtual pads when tapped via pointerDown', () => {
@@ -140,12 +175,56 @@ describe('CSD15 Drum Trainer UI', () => {
     expect(screen.getByTestId('pad-hihat')).toHaveAttribute('data-active', 'true');
   });
 
-  it('opens LessonLibraryModal with all 10 built-in lessons, .mid input, and lesson selection', () => {
+  it('advances guided intro on pad hits, renders intro-continue-btn, and supports skipIntro', () => {
+    vi.useFakeTimers();
     render(<App />);
 
-    fireEvent.click(screen.getByTestId('lesson-library-btn'));
-    const modal = screen.getByTestId('lesson-library-modal');
-    expect(modal).toBeInTheDocument();
+    expect(screen.getByTestId('intro-coaching-card')).toHaveTextContent(/Snare/i);
+    fireEvent.pointerDown(screen.getByTestId('pad-snare'));
+    expect(screen.getByTestId('intro-confirmed-burst-snare')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(screen.getByTestId('intro-target-halo-kick')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByTestId('pad-kick'));
+    expect(screen.getByTestId('intro-confirmed-burst-kick')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    const continueBtn = screen.getByTestId('intro-continue-btn');
+    expect(continueBtn).toBeInTheDocument();
+    fireEvent.click(continueBtn);
+
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'İzle ve Dinle',
+    );
+  });
+
+  it('skips guided intro directly to İzle ve Dinle when intro-skip-btn is clicked', () => {
+    render(<App />);
+
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'Enstrümanları Tanı',
+    );
+    fireEvent.click(screen.getByTestId('intro-skip-btn'));
+    expect(screen.getByTestId('guided-stage-pill')).toHaveTextContent(
+      'İzle ve Dinle',
+    );
+  });
+
+  it('opens LessonLibraryModal from PauseMenuModal and selects a lesson', () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pause-lessons-btn'));
+    expect(screen.queryByTestId('pause-menu-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('lesson-library-modal')).toBeInTheDocument();
 
     for (const lesson of BUILT_IN_LESSONS) {
       expect(screen.getByTestId(`lesson-card-${lesson.id}`)).toBeInTheDocument();
@@ -156,21 +235,31 @@ describe('CSD15 Drum Trainer UI', () => {
 
     fireEvent.click(screen.getByTestId(`lesson-card-${BUILT_IN_LESSONS[1].id}`));
     expect(screen.queryByTestId('lesson-library-modal')).not.toBeInTheDocument();
-    expect(screen.getByTestId('lesson-library-btn')).toHaveTextContent(
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
       BUILT_IN_LESSONS[1].title,
     );
   });
 
-  it('opens MidiSetupModal with BLE/USB controls, MIDI Learn, CC #4, Latency, and 15-row Raw Monitor', () => {
+  it('opens MidiSetupModal from PauseMenuModal with muteUserHitSynthOnMidi toggle, BLE/USB, MIDI Learn, and Raw Monitor', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByTestId('midi-setup-btn'));
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    fireEvent.click(screen.getByTestId('pause-midi-btn'));
+    expect(screen.queryByTestId('pause-menu-modal')).not.toBeInTheDocument();
     expect(screen.getByTestId('midi-setup-modal')).toBeInTheDocument();
 
     expect(screen.getByText('BLE-MIDI Bağlan')).toBeInTheDocument();
     expect(screen.getByText('Tüm Bluetooth Cihazlarını Tara')).toBeInTheDocument();
     expect(screen.getByLabelText('USB MIDI Port Seçici')).toBeInTheDocument();
     expect(screen.getByTestId('midi-unsupported-banner')).toBeInTheDocument();
+
+    const muteToggle = screen.getByTestId('midi-mute-synth-toggle') as HTMLInputElement;
+    expect(muteToggle).toBeChecked();
+    expect(
+      screen.getByText('E-Drum Sessiz Teyit (Çalarken App Sesini Sustur)'),
+    ).toBeInTheDocument();
+    fireEvent.click(muteToggle);
+    expect(muteToggle).not.toBeChecked();
 
     const voices = [
       'hihat_closed',
@@ -199,7 +288,7 @@ describe('CSD15 Drum Trainer UI', () => {
     expect(screen.getByTestId('raw-midi-monitor')).toBeInTheDocument();
   });
 
-  it('renders SessionSummaryModal with accuracy, breakdown, per-pad bars, and replay/next buttons', () => {
+  it('renders SessionSummaryModal with circular SVG accuracy ring, breakdown, and SNARE/KICK hands-free buttons', () => {
     const onReplay = vi.fn();
     const onNextLesson = vi.fn();
     const onClose = vi.fn();
@@ -243,20 +332,20 @@ describe('CSD15 Drum Trainer UI', () => {
     );
 
     expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
-    expect(screen.getByText('%92')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-accuracy-ring')).toHaveTextContent('%92');
     expect(screen.getByText('1450')).toBeInTheDocument();
     expect(screen.getByText('x18')).toBeInTheDocument();
     expect(screen.getByText('Mükemmel')).toBeInTheDocument();
     expect(screen.getByText('Kaçtı')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Tekrar Çal'));
+    fireEvent.click(screen.getByTestId('summary-replay-btn'));
     expect(onReplay).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByText('Sonraki Ders'));
+    fireEvent.click(screen.getByTestId('summary-continue-btn'));
     expect(onNextLesson).toHaveBeenCalledTimes(1);
   });
 
-  it('displays "—" in SessionSummaryModal when 0 notes were judged', () => {
+  it('displays "—" in SessionSummaryModal ring when 0 notes were judged and replays on continue when no next lesson', () => {
     const emptyStats: PracticeStats = {
       score: 0,
       combo: 0,
@@ -282,6 +371,7 @@ describe('CSD15 Drum Trainer UI', () => {
         ride: { hit: 0, total: 0 },
       },
     };
+    const onReplay = vi.fn();
 
     render(
       <SessionSummaryModal
@@ -290,13 +380,59 @@ describe('CSD15 Drum Trainer UI', () => {
         lesson={BUILT_IN_LESSONS[0]}
         stats={emptyStats}
         hasNextLesson={false}
-        onReplay={vi.fn()}
+        onReplay={onReplay}
         onNextLesson={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByTestId('summary-accuracy-ring')).toHaveTextContent('—');
     expect(screen.queryByText('%100')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('summary-continue-btn'));
+    expect(onReplay).toHaveBeenCalledTimes(1);
+  });
+
+  it('dims unused pads and highlights activeLessonPadIds & introTargetPad in Csd15DrumKit', () => {
+    const { rerender } = render(
+      <Csd15DrumKit
+        padGlows={createEmptyGlows()}
+        onPadHit={vi.fn()}
+        activeLessonPadIds={['snare', 'kick']}
+        introTargetPad="snare"
+        introConfirmedPad={null}
+      />,
+    );
+
+    const snareGroup = screen.getByTestId('pad-snare');
+    const kickGroup = screen.getByTestId('pad-kick');
+    const tom1Group = screen.getByTestId('pad-tom1');
+
+    expect(snareGroup).toHaveAttribute('data-lesson-active', 'true');
+    expect(snareGroup).toHaveAttribute('data-intro-target', 'true');
+    expect(kickGroup).toHaveAttribute('data-lesson-active', 'true');
+    expect(tom1Group).toHaveAttribute('data-lesson-active', 'false');
+
+    const kickEllipse = kickGroup.querySelector('ellipse');
+    const tom1Ellipse = tom1Group.querySelector('ellipse');
+    expect(kickEllipse).toHaveAttribute('stroke-opacity', '0.78');
+    expect(tom1Ellipse).toHaveAttribute('stroke-opacity', '0.16');
+    expect(screen.getByTestId('intro-target-halo-snare')).toBeInTheDocument();
+
+    rerender(
+      <Csd15DrumKit
+        padGlows={createEmptyGlows()}
+        onPadHit={vi.fn()}
+        activeLessonPadIds={['snare', 'kick']}
+        introTargetPad="snare"
+        introConfirmedPad="snare"
+      />,
+    );
+
+    expect(screen.getByTestId('pad-snare')).toHaveAttribute(
+      'data-intro-confirmed',
+      'true',
+    );
+    expect(screen.getByTestId('intro-confirmed-burst-snare')).toBeInTheDocument();
   });
 
   it('handles rejected connectBle promise in MidiSetupModal without unhandled rejection', async () => {
@@ -335,6 +471,8 @@ describe('CSD15 Drum Trainer UI', () => {
         onCancelMidiLearn={vi.fn()}
         onUpdateConfig={vi.fn()}
         onResetDefaults={vi.fn()}
+        muteUserHitSynthOnMidi={true}
+        onToggleMuteUserHitSynthOnMidi={vi.fn()}
       />,
     );
 
@@ -382,6 +520,8 @@ describe('CSD15 Drum Trainer UI', () => {
         onCancelMidiLearn={vi.fn()}
         onUpdateConfig={vi.fn()}
         onResetDefaults={vi.fn()}
+        muteUserHitSynthOnMidi={true}
+        onToggleMuteUserHitSynthOnMidi={vi.fn()}
       />,
     );
 

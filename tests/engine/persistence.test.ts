@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import {
   STORAGE_KEYS,
+  createDefaultUserPreferences,
   deleteImportedLesson,
   loadImportedLessons,
   loadLessonRecords,
@@ -129,12 +130,25 @@ describe('persistence', () => {
   });
 
   it('roundtrips UserPreferences and handles invalid/corrupt values', () => {
+    expect(createDefaultUserPreferences()).toEqual({
+      visualMode: 'grid',
+      tempoScale: 1,
+      waitMode: false,
+      metronomeEnabled: true,
+      volume: 0.85,
+      muteUserHitSynthOnMidi: true,
+      guidedFlowEnabled: true,
+    });
+    expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
+
     saveUserPreferences({
       visualMode: 'staff',
       tempoScale: 0.75,
       waitMode: true,
       metronomeEnabled: false,
       volume: 0.6,
+      muteUserHitSynthOnMidi: false,
+      guidedFlowEnabled: false,
     });
     expect(loadUserPreferences()).toEqual({
       visualMode: 'staff',
@@ -142,19 +156,35 @@ describe('persistence', () => {
       waitMode: true,
       metronomeEnabled: false,
       volume: 0.6,
+      muteUserHitSynthOnMidi: false,
+      guidedFlowEnabled: false,
     });
+
+    saveUserPreferences({
+      ...createDefaultUserPreferences(),
+      visualMode: 'grid',
+    });
+    expect(loadUserPreferences().visualMode).toBe('grid');
 
     localStorage.setItem(
       STORAGE_KEYS.PREFS,
-      JSON.stringify({ visualMode: 'unknown', tempoScale: 3.0, volume: -1 }),
+      JSON.stringify({
+        visualMode: 'unknown',
+        tempoScale: 3.0,
+        volume: -1,
+        muteUserHitSynthOnMidi: 'no',
+        guidedFlowEnabled: 123,
+      }),
     );
     const fallback = loadUserPreferences();
-    expect(fallback.visualMode).toBe('waterfall');
+    expect(fallback.visualMode).toBe('grid');
     expect(fallback.tempoScale).toBe(1.25);
     expect(fallback.volume).toBe(0);
+    expect(fallback.muteUserHitSynthOnMidi).toBe(true);
+    expect(fallback.guidedFlowEnabled).toBe(true);
 
     localStorage.setItem(STORAGE_KEYS.PREFS, '{');
-    expect(loadUserPreferences().visualMode).toBe('waterfall');
+    expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
   });
 
   it('propagates quota errors from saveImportedLesson and rejects lessons with invalid note voices or beats', () => {
@@ -186,6 +216,8 @@ describe('persistence', () => {
         waitMode: false,
         metronomeEnabled: true,
         volume: 0.85,
+        muteUserHitSynthOnMidi: true,
+        guidedFlowEnabled: true,
       }),
     ).not.toThrow();
     expect(() => deleteImportedLesson('smf-quota-test')).not.toThrow();

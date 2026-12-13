@@ -2,15 +2,19 @@ import React from 'react';
 import {
   KICK_PEDAL_BOX,
   KIT_BASE_IMAGE_SIZE,
-  KIT_SVG_VIEWBOX,
   PAD_META,
   PAD_SVG_GEOMETRY,
 } from '../midi/midiMapper';
 import type { DrumVoice, KitPadId, PadGlowState } from '../types/drum';
 
+const V2_KIT_SVG_VIEWBOX = '215 40 914 676';
+
 export interface Csd15DrumKitProps {
   padGlows: Record<KitPadId, PadGlowState>;
   onPadHit: (voice: DrumVoice, velocity?: number) => void;
+  activeLessonPadIds?: KitPadId[];
+  introTargetPad?: KitPadId | null;
+  introConfirmedPad?: KitPadId | null;
 }
 
 const PAD_ORDER: KitPadId[] = [
@@ -40,7 +44,16 @@ const DEFAULT_VOICE_FOR_PAD: Record<KitPadId, DrumVoice> = {
 export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
   padGlows,
   onPadHit,
+  activeLessonPadIds,
+  introTargetPad = null,
+  introConfirmedPad = null,
 }) => {
+  const hasLessonFilter = Boolean(
+    activeLessonPadIds && activeLessonPadIds.length > 0,
+  );
+  const activeLessonPadSet = hasLessonFilter
+    ? new Set(activeLessonPadIds)
+    : null;
   const hihatGlow = padGlows.hihat;
   const pedalGlow = padGlows.hihat_pedal;
   const isHiHatOpenActive = Boolean(hihatGlow?.isOpenHiHat && hihatGlow.intensity > 0.05);
@@ -76,7 +89,7 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden px-2 pb-1">
       <svg
-        viewBox={KIT_SVG_VIEWBOX}
+        viewBox={V2_KIT_SVG_VIEWBOX}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full max-h-full select-none touch-none"
         aria-label="Sanal Bateri Kiti"
@@ -135,12 +148,12 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
           preserveAspectRatio="none"
         />
 
-        {/* Seamless Edge Vignette into #0B0F1A */}
+        {/* Seamless Edge Vignette into #0B0F1A (y=40..716) */}
         <g pointerEvents="none">
-          <rect x="215" y="28" width="58" height="700" fill="url(#kit-fade-left)" />
-          <rect x="1071" y="28" width="58" height="700" fill="url(#kit-fade-right)" />
-          <rect x="215" y="28" width="914" height="30" fill="url(#kit-fade-top)" />
-          <rect x="215" y="692" width="914" height="36" fill="url(#kit-fade-bottom)" />
+          <rect x="215" y="40" width="58" height="676" fill="url(#kit-fade-left)" />
+          <rect x="1071" y="40" width="58" height="676" fill="url(#kit-fade-right)" />
+          <rect x="215" y="40" width="914" height="30" fill="url(#kit-fade-top)" />
+          <rect x="215" y="680" width="914" height="36" fill="url(#kit-fade-bottom)" />
         </g>
 
         {/* Interactive Pad Overlays */}
@@ -151,6 +164,28 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
           const intensity = Math.max(0, Math.min(1, glow.intensity));
           const isActive = intensity > 0.05;
           const isGuide = Boolean(glow.isGuidePulse);
+          const isLessonPad = activeLessonPadSet
+            ? activeLessonPadSet.has(padId)
+            : true;
+          const isDimmed =
+            hasLessonFilter &&
+            !isLessonPad &&
+            !isActive &&
+            !isGuide &&
+            introTargetPad !== padId &&
+            introConfirmedPad !== padId;
+          const isIntroTarget = introTargetPad === padId;
+          const isIntroConfirmed = introConfirmedPad === padId;
+
+          const standbyStrokeOpacity = isActive
+            ? 0.98
+            : isIntroTarget || isIntroConfirmed
+              ? 0.96
+              : hasLessonFilter
+                ? isLessonPad
+                  ? 0.78
+                  : 0.16
+                : 0.52;
 
           // Special 3-state Hi-Hat visuals
           const showOpenHalo = padId === 'hihat' && isHiHatOpenActive;
@@ -172,6 +207,9 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
               key={padId}
               data-testid={`pad-${padId}`}
               data-active={isActive ? 'true' : 'false'}
+              data-lesson-active={isLessonPad ? 'true' : 'false'}
+              data-intro-target={isIntroTarget ? 'true' : 'false'}
+              data-intro-confirmed={isIntroConfirmed ? 'true' : 'false'}
               role="button"
               tabIndex={0}
               aria-label={`${meta.label} (${meta.keyboardHint})`}
@@ -194,13 +232,27 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
                 fill={
                   isActive
                     ? `url(#pad-radial-${padId})`
-                    : 'rgba(255,255,255,0.01)'
+                    : isIntroConfirmed
+                      ? 'rgba(16, 185, 129, 0.24)'
+                      : isIntroTarget
+                        ? 'rgba(250, 204, 21, 0.14)'
+                        : 'rgba(255,255,255,0.01)'
                 }
                 fillOpacity={isActive ? 0.35 + intensity * 0.65 : 1}
-                stroke={meta.color}
-                strokeWidth={isActive ? 4.5 : 2.2}
-                strokeOpacity={isActive ? 0.98 : 0.52}
-                filter={isActive ? 'url(#kit-pad-glow)' : undefined}
+                stroke={
+                  isIntroConfirmed
+                    ? '#34D399'
+                    : isIntroTarget
+                      ? '#FACC15'
+                      : meta.color
+                }
+                strokeWidth={isActive || isIntroTarget || isIntroConfirmed ? 4.5 : 2.2}
+                strokeOpacity={standbyStrokeOpacity}
+                filter={
+                  isActive || isIntroTarget || isIntroConfirmed
+                    ? 'url(#kit-pad-glow)'
+                    : undefined
+                }
               />
 
               {/* Closed Hi-Hat Pedal Pressed Indicator */}
@@ -297,6 +349,88 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
                 </g>
               )}
 
+              {/* Guided Intro Target Halo & Subtle Arrow */}
+              {isIntroTarget && (
+                <g
+                  data-testid={`intro-target-halo-${padId}`}
+                  pointerEvents="none"
+                >
+                  <g transform={transform}>
+                    <ellipse
+                      cx={geom.cx}
+                      cy={geom.cy}
+                      rx={geom.rx + 13}
+                      ry={geom.ry + 10}
+                      fill="none"
+                      stroke="#FACC15"
+                      strokeWidth={4}
+                      className="intro-target-pulse"
+                      filter="url(#kit-pad-glow)"
+                    />
+                    <ellipse
+                      cx={geom.cx}
+                      cy={geom.cy}
+                      rx={geom.rx + 21}
+                      ry={geom.ry + 16}
+                      fill="none"
+                      stroke="#22D3EE"
+                      strokeWidth={2}
+                      strokeDasharray="8 6"
+                      strokeOpacity={0.85}
+                    />
+                  </g>
+                  <circle
+                    cx={geom.cx}
+                    cy={Math.max(56, geom.cy - geom.ry - 24)}
+                    r={11}
+                    fill="rgba(250, 204, 21, 0.22)"
+                    stroke="#FACC15"
+                    strokeWidth={2}
+                  />
+                  <path
+                    d={`M ${geom.cx} ${Math.max(63, geom.cy - geom.ry - 17)} L ${geom.cx - 5.5} ${Math.max(53, geom.cy - geom.ry - 27)} L ${geom.cx + 5.5} ${Math.max(53, geom.cy - geom.ry - 27)} Z`}
+                    fill="#FACC15"
+                  />
+                </g>
+              )}
+
+              {/* Guided Intro Confirmed Green Check Burst */}
+              {isIntroConfirmed && (
+                <g
+                  data-testid={`intro-confirmed-burst-${padId}`}
+                  pointerEvents="none"
+                  filter="url(#kit-pad-glow)"
+                >
+                  <g transform={transform}>
+                    <ellipse
+                      cx={geom.cx}
+                      cy={geom.cy}
+                      rx={geom.rx + 14}
+                      ry={geom.ry + 11}
+                      fill="rgba(52, 211, 153, 0.24)"
+                      stroke="#34D399"
+                      strokeWidth={4.5}
+                    />
+                  </g>
+                  <circle
+                    cx={geom.cx}
+                    cy={geom.cy}
+                    r={22}
+                    fill="rgba(6, 78, 59, 0.92)"
+                    stroke="#34D399"
+                    strokeWidth={3}
+                  />
+                  <path
+                    d={`M ${geom.cx - 9} ${geom.cy} L ${geom.cx - 2} ${geom.cy + 7} L ${geom.cx + 10} ${geom.cy - 7}`}
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth={3.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              )}
+
               {/* Kick Pedal Interactive Box */}
               {padId === 'kick' && (
                 <rect
@@ -312,12 +446,12 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
                   }
                   stroke="#FB923C"
                   strokeWidth={isActive ? 3.5 : 1.5}
-                  strokeOpacity={isActive ? 0.95 : 0.45}
+                  strokeOpacity={isDimmed ? 0.16 : isActive ? 0.95 : 0.45}
                 />
               )}
 
               {/* Pad Label Pill */}
-              <g pointerEvents="none">
+              <g pointerEvents="none" opacity={isDimmed ? 0.42 : 1}>
                 <rect
                   x={geom.cx - 38}
                   y={labelY - 10}
@@ -325,9 +459,15 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
                   height={20}
                   rx={10}
                   fill="rgba(11, 15, 26, 0.85)"
-                  stroke={meta.color}
+                  stroke={isIntroTarget ? '#FACC15' : meta.color}
                   strokeWidth={1.2}
-                  strokeOpacity={isActive || isGuide ? 0.95 : 0.45}
+                  strokeOpacity={
+                    isActive || isGuide || isIntroTarget
+                      ? 0.95
+                      : isDimmed
+                        ? 0.22
+                        : 0.45
+                  }
                 />
                 <text
                   x={geom.cx}
@@ -351,6 +491,11 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
           role="button"
           tabIndex={0}
           aria-label="Açık Hi-Hat (U)"
+          opacity={
+            hasLessonFilter && !activeLessonPadSet?.has('hihat') && !isHiHatOpenActive
+              ? 0.35
+              : 1
+          }
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -389,6 +534,11 @@ export const Csd15DrumKit: React.FC<Csd15DrumKitProps> = ({
           role="button"
           tabIndex={0}
           aria-label="Snare Rim (R)"
+          opacity={
+            hasLessonFilter && !activeLessonPadSet?.has('snare')
+              ? 0.35
+              : 1
+          }
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();

@@ -34,6 +34,8 @@ export interface MidiSetupModalProps {
   onCancelMidiLearn: () => void;
   onUpdateConfig: (patch: Partial<MidiMappingConfig>) => void;
   onResetDefaults: () => void;
+  muteUserHitSynthOnMidi?: boolean;
+  onToggleMuteUserHitSynthOnMidi?: (mute: boolean) => void;
 }
 
 const VOICE_LIST: Array<{ voice: DrumVoice; label: string }> = [
@@ -77,6 +79,8 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
   onCancelMidiLearn,
   onUpdateConfig,
   onResetDefaults,
+  muteUserHitSynthOnMidi = true,
+  onToggleMuteUserHitSynthOnMidi,
 }) => {
   const [scanAllDevices, setScanAllDevices] = useState(false);
   const [selectedPortId, setSelectedPortId] = useState<string>('');
@@ -393,6 +397,29 @@ export const MidiSetupModal: React.FC<MidiSetupModalProps> = ({
                 />
               </label>
             </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-slate-800/80">
+            <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">
+              <div>
+                <span className="text-slate-100 font-semibold block">
+                  E-Drum Sessiz Teyit (Çalarken App Sesini Sustur)
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Fiziksel baterinizden gelen sesle çakışmayı önler; demo ve
+                  metronom çalmaya devam eder.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                data-testid="midi-mute-synth-toggle"
+                checked={muteUserHitSynthOnMidi}
+                onChange={(e) =>
+                  onToggleMuteUserHitSynthOnMidi?.(e.target.checked)
+                }
+                className="accent-emerald-400 w-4 h-4 shrink-0"
+              />
+            </label>
           </div>
         </section>
 

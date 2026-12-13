@@ -107,7 +107,8 @@ function drawXHead(
   ctx.moveTo(x + size, y - size);
   ctx.lineTo(x - size, y + size);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2.3;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
   ctx.stroke();
 }
 
@@ -139,8 +140,8 @@ export const StaffNotationCanvas: React.FC<StaffNotationCanvasProps> = ({
     const padY = 8;
     const cardW = Math.max(100, width - padX * 2);
     const cardH = Math.max(80, height - padY * 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.fillStyle = 'rgba(13, 19, 36, 0.84)';
+    ctx.strokeStyle = 'rgba(99, 102, 241, 0.24)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect?.(padX, padY, cardW, cardH, 16);
@@ -323,48 +324,52 @@ export const StaffNotationCanvas: React.FC<StaffNotationCanvasProps> = ({
       const color = isMissed ? '#64748B' : pos.color;
 
       ctx.save();
-      if (isWaiting || isAtPlayhead || padActive) {
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 12;
-      }
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isWaiting || isAtPlayhead || padActive ? 16 : isMissed ? 0 : 9;
 
       if (pos.ledgerLine) {
         ctx.beginPath();
         ctx.moveTo(x - 10, y);
         ctx.lineTo(x + 10, y);
-        ctx.strokeStyle = 'rgba(226, 232, 240, 0.6)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
 
       if (pos.symbol === 'x') {
-        drawXHead(ctx, x, y, 5.2, color);
+        drawXHead(ctx, x, y, 5.6, color);
         if (note.voice === 'hihat_open') {
           ctx.beginPath();
-          ctx.arc(x, y - 12, 4.2, 0, Math.PI * 2);
+          ctx.arc(x, y - 12, 4.4, 0, Math.PI * 2);
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.9;
           ctx.stroke();
         }
       } else if (pos.symbol === 'pedal_x') {
-        drawXHead(ctx, x, y, 4.8, color);
+        drawXHead(ctx, x, y, 5.1, color);
         ctx.fillStyle = color;
-        ctx.font = 'bold 9px sans-serif';
+        ctx.font = 'bold 9.5px sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('+', x + 6, y + 3);
       } else if (pos.symbol === 'rim') {
         ctx.beginPath();
-        ctx.ellipse(x, y, 6.2, 4.4, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(x, y, 6.6, 4.8, -0.22, 0, Math.PI * 2);
         ctx.fillStyle = '#0B0F1A';
         ctx.fill();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.stroke();
       } else {
         ctx.beginPath();
-        ctx.ellipse(x, y, 6.2, 4.5, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(x, y, 6.8, 5.0, -0.22, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
+        if (!isMissed) {
+          ctx.beginPath();
+          ctx.ellipse(x - 1.5, y - 1.3, 2.4, 1.3, -0.22, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.fill();
+        }
       }
 
       ctx.restore();

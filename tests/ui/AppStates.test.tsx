@@ -1,9 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import type { UseDrumTrainerResult } from '../../src/hooks/useDrumTrainer';
-import type { KitPadId, PadGlowState, PracticeSnapshot } from '../../src/types/drum';
+import type {
+  GuidedStage,
+  KitPadId,
+  PadGlowState,
+  PracticeSnapshot,
+} from '../../src/types/drum';
 
 const mockUseDrumTrainer = vi.fn<() => UseDrumTrainerResult>();
 
@@ -32,18 +37,45 @@ function buildGlows(): Record<KitPadId, PadGlowState> {
   };
 }
 
-function buildTrainerState(isDemo: boolean): UseDrumTrainerResult {
+function buildTrainerState(
+  options: {
+    phase?: PracticeSnapshot['phase'];
+    isDemo?: boolean;
+    guidedStage?: GuidedStage;
+    pauseMenuOpen?: boolean;
+    introTargetPad?: KitPadId | null;
+    introConfirmedPad?: KitPadId | null;
+    introStepIndex?: number;
+  } = {},
+): UseDrumTrainerResult {
+  const {
+    phase = 'completed',
+    isDemo = false,
+    guidedStage = 'free',
+    pauseMenuOpen = false,
+    introTargetPad = null,
+    introConfirmedPad = null,
+    introStepIndex = 0,
+  } = options;
+
   const lesson = BUILT_IN_LESSONS[0];
   const snapshot: PracticeSnapshot = {
-    phase: 'completed',
+    phase,
     isDemo,
-    currentBeat: lesson.totalMeasures * lesson.beatsPerMeasure,
+    currentBeat:
+      phase === 'completed'
+        ? lesson.totalMeasures * lesson.beatsPerMeasure
+        : 0,
     totalBeats: lesson.totalMeasures * lesson.beatsPerMeasure,
     effectiveBpm: lesson.bpm,
     tempoScale: 1,
     waitMode: false,
     metronomeEnabled: true,
-    loopRange: { enabled: false, startMeasure: 1, endMeasure: lesson.totalMeasures },
+    loopRange: {
+      enabled: false,
+      startMeasure: 1,
+      endMeasure: lesson.totalMeasures,
+    },
     waitingNoteIds: [],
     waitingPadIds: [],
     judgedNoteGrades: {},
@@ -81,7 +113,7 @@ function buildTrainerState(isDemo: boolean): UseDrumTrainerResult {
     activeLesson: lesson,
     records: {},
     snapshot,
-    visualMode: 'waterfall',
+    visualMode: 'grid',
     setVisualMode: vi.fn(),
     volume: 0.8,
     setVolume: vi.fn(),
@@ -123,10 +155,27 @@ function buildTrainerState(isDemo: boolean): UseDrumTrainerResult {
     setMetronomeEnabled: vi.fn(),
     setLoopRange: vi.fn(),
     triggerVirtualPad: vi.fn(),
+    guidedStage,
+    introTargetPad,
+    introConfirmedPad,
+    introStepIndex,
+    introTotalSteps: 2,
+    activeLessonPadIds: ['snare', 'kick'],
+    pauseMenuOpen,
+    setPauseMenuOpen: vi.fn(),
+    setOverlayModalOpen: vi.fn(),
+    muteUserHitSynthOnMidi: true,
+    setMuteUserHitSynthOnMidi: vi.fn(),
+    guidedFlowEnabled: guidedStage !== 'free',
+    setGuidedFlowEnabled: vi.fn(),
+    startWatchAndListen: vi.fn(),
+    startYourTurn: vi.fn(),
+    skipIntro: vi.fn(),
+    triggerHandsFreeAction: vi.fn(),
   };
 }
 
-describe('App completion summary gating', () => {
+describe('App completion summary gating and v2 guided states', () => {
   beforeAll(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
       () => null,
@@ -134,14 +183,83 @@ describe('App completion summary gating', () => {
   });
 
   it('does NOT open SessionSummaryModal when a demo run completes', () => {
-    mockUseDrumTrainer.mockReturnValue(buildTrainerState(true));
+    mockUseDrumTrainer.mockReturnValue(
+      buildTrainerState({ phase: 'completed', isDemo: true, guidedStage: 'free' }),
+    );
     render(<App />);
     expect(screen.queryByTestId('session-summary-modal')).not.toBeInTheDocument();
   });
 
-  it('opens SessionSummaryModal when a practice run completes', () => {
-    mockUseDrumTrainer.mockReturnValue(buildTrainerState(false));
+  it('opens SessionSummaryModal when a free practice run completes', () => {
+    mockUseDrumTrainer.mockReturnValue(
+      buildTrainerState({ phase: 'completed', isDemo: false, guidedStage: 'free' }),
+    );
     render(<App />);
     expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
+  });
+
+  it('opens SessionSummaryModal when guidedStage is summary', () => {
+    mockUseDrumTrainer.mockReturnValue(
+      buildTrainerState({ phase: 'completed', isDemo: false, guidedStage: 'summary' }),
+    );
+    render(<App />);
+    expect(screen.getByTestId('session-summary-modal')).toBeInTheDocument();
+  });
+
+  it('renders PauseMenuModal when pauseMenuOpen is true and triggers resume/replay/watch/overlay actions', () => {
+    const state = buildTrainerState({
+      phase: 'paused',
+      guidedStage: 'play',
+      pauseMenuOpen: true,
+    });
+    mockUseDrumTrainer.mockReturnValue(state);
+    render(<App />);
+
+    expect(screen.getByTestId('pause-menu-modal')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pause-resume-btn'));
+    expect(state.setPauseMenuOpen).toHaveBeenCalledWith(false);
+
+    fireEvent.click(screen.getByTestId('pause-replay-btn'));
+    expect(state.restartPractice).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('pause-watch-btn'));
+    expect(state.startWatchAndListen).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('pause-mute-synth-toggle'));
+    expect(state.setMuteUserHitSynthOnMidi).toHaveBeenCalledWith(false);
+  });
+
+  it('renders intro-continue-btn when intro finishes all pads and calls triggerHandsFreeAction("continue")', () => {
+    const state = buildTrainerState({
+      phase: 'idle',
+      guidedStage: 'intro',
+      introTargetPad: null,
+      introConfirmedPad: null,
+      introStepIndex: 2,
+    });
+    mockUseDrumTrainer.mockReturnValue(state);
+    render(<App />);
+
+    const continueBtn = screen.getByTestId('intro-continue-btn');
+    expect(continueBtn).toBeInTheDocument();
+    fireEvent.click(continueBtn);
+    expect(state.triggerHandsFreeAction).toHaveBeenCalledWith('continue');
+
+    fireEvent.click(screen.getByTestId('intro-skip-btn'));
+    expect(state.skipIntro).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs setOverlayModalOpen(true) when LessonLibraryModal or MidiSetupModal is opened', () => {
+    const state = buildTrainerState({
+      phase: 'idle',
+      guidedStage: 'free',
+    });
+    mockUseDrumTrainer.mockReturnValue(state);
+    render(<App />);
+
+    expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByTestId('midi-setup-btn'));
+    expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(true);
   });
 });

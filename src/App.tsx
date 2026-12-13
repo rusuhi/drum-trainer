@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Smartphone, X } from 'lucide-react';
+import { ArrowRight, Eye, Play, Smartphone, X } from 'lucide-react';
 import { Csd15DrumKit } from './components/Csd15DrumKit';
 import { LessonLibraryModal } from './components/LessonLibraryModal';
 import { MidiSetupModal } from './components/MidiSetupModal';
+import { MinimalTopBar } from './components/MinimalTopBar';
+import { PauseMenuModal } from './components/PauseMenuModal';
+import { RhythmGridCanvas } from './components/RhythmGridCanvas';
 import { SessionSummaryModal } from './components/SessionSummaryModal';
 import { StaffNotationCanvas } from './components/StaffNotationCanvas';
-import { TopHud } from './components/TopHud';
 import { WaterfallCanvas } from './components/WaterfallCanvas';
 import { useDrumTrainer } from './hooks/useDrumTrainer';
 import { useWakeLock } from './hooks/useWakeLock';
+import { PAD_META } from './midi/midiMapper';
 
 function checkPortraitNarrow(): boolean {
   if (typeof window === 'undefined') return false;
@@ -17,7 +20,7 @@ function checkPortraitNarrow(): boolean {
 
 export const App: React.FC = () => {
   const trainer = useDrumTrainer();
-  const { snapshot, activeLesson, lessons } = trainer;
+  const { snapshot, activeLesson, lessons, guidedStage } = trainer;
 
   useWakeLock(snapshot.phase === 'playing' || snapshot.phase === 'count_in');
 
@@ -27,11 +30,16 @@ export const App: React.FC = () => {
   const [isPortraitNarrow, setIsPortraitNarrow] = useState(checkPortraitNarrow);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState(false);
 
+  const { setOverlayModalOpen } = trainer;
   useEffect(() => {
-    if (snapshot.phase !== 'completed') {
+    setOverlayModalOpen(lessonModalOpen || midiModalOpen);
+  }, [lessonModalOpen, midiModalOpen, setOverlayModalOpen]);
+
+  useEffect(() => {
+    if (snapshot.phase !== 'completed' && guidedStage !== 'summary') {
       setSummaryDismissed(false);
     }
-  }, [snapshot.phase]);
+  }, [snapshot.phase, guidedStage]);
 
   useEffect(() => {
     const onResize = () => setIsPortraitNarrow(checkPortraitNarrow());
@@ -45,28 +53,31 @@ export const App: React.FC = () => {
       ? lessons[currentLessonIndex + 1]
       : null;
 
-  const handleStartOrResume = () => {
-    if (snapshot.phase === 'idle' || snapshot.phase === 'completed') {
-      setSummaryDismissed(false);
-      trainer.startPractice(false);
-    } else {
+  const handleResumeOrStart = () => {
+    if (snapshot.phase === 'paused') {
       trainer.togglePause();
+    } else if (snapshot.phase === 'idle' || snapshot.phase === 'completed') {
+      setSummaryDismissed(false);
+      trainer.startYourTurn();
+    } else {
+      trainer.setPauseMenuOpen(true);
     }
   };
 
-  const handleStartDemo = () => {
+  const handleWatchAndListen = () => {
     setSummaryDismissed(false);
-    trainer.startPractice(true);
+    trainer.startWatchAndListen();
   };
 
   const handleRestart = () => {
     setSummaryDismissed(false);
+    trainer.setPauseMenuOpen(false);
     trainer.restartPractice();
   };
 
   const handleReplayFromSummary = () => {
     setSummaryDismissed(false);
-    trainer.startPractice(false);
+    trainer.startYourTurn();
   };
 
   const handleNextLesson = () => {
@@ -75,17 +86,29 @@ export const App: React.FC = () => {
     trainer.selectLesson(nextLesson.id);
   };
 
+  const isIntroReady =
+    guidedStage === 'intro' &&
+    trainer.introTargetPad === null &&
+    trainer.introConfirmedPad === null;
+
+  const summaryOpen =
+    (guidedStage === 'summary' ||
+      (guidedStage === 'free' &&
+        snapshot.phase === 'completed' &&
+        !snapshot.isDemo)) &&
+    !summaryDismissed;
+
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#0B0F1A] text-slate-100 overflow-hidden select-none relative">
-      {/* Ambient studio radial backlight */}
+      {/* Ambient deep-indigo studio radial backlight */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(34,211,238,0.08),transparent_65%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_38%,rgba(79,70,229,0.14),rgba(34,211,238,0.06)_42%,transparent_72%)]"
       />
 
       {/* Compact Portrait Hint Banner */}
       {isPortraitNarrow && !portraitHintDismissed && (
-        <div className="z-30 mx-2.5 mt-1.5 px-3 py-1.5 rounded-xl bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 text-xs flex items-center justify-between gap-2 shrink-0">
+        <div className="z-30 mx-2.5 mt-1 px-3 py-1 rounded-xl bg-cyan-950/85 border border-cyan-500/40 text-cyan-200 text-xs flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <Smartphone className="w-4 h-4 text-cyan-400 rotate-90 shrink-0" />
             <span>
@@ -103,64 +126,155 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Top Glass HUD */}
-      <TopHud
+      {/* Slim Single-Row Minimal Top Bar */}
+      <MinimalTopBar
         activeLesson={activeLesson}
         snapshot={snapshot}
-        visualMode={trainer.visualMode}
-        volume={trainer.volume}
+        guidedStage={guidedStage}
         bleStatus={trainer.bleStatus}
         usbStatus={trainer.usbStatus}
+        onOpenPauseMenu={() => trainer.setPauseMenuOpen(true)}
         onOpenMidiSetup={() => setMidiModalOpen(true)}
         onOpenLessonLibrary={() => setLessonModalOpen(true)}
-        onVisualModeChange={trainer.setVisualMode}
-        onToggleWaitMode={() => trainer.setWaitMode(!snapshot.waitMode)}
-        onStartOrResume={handleStartOrResume}
-        onStartDemo={handleStartDemo}
-        onRestart={handleRestart}
-        onTempoScaleChange={trainer.setTempoScale}
-        onToggleMetronome={() =>
-          trainer.setMetronomeEnabled(!snapshot.metronomeEnabled)
-        }
-        onLoopRangeChange={trainer.setLoopRange}
-        onVolumeChange={trainer.setVolume}
+        onResumeOrStart={handleResumeOrStart}
+        onWatchAndListen={handleWatchAndListen}
       />
 
-      {/* Main Split Stage: Notation Canvas + Interactive CSD15 Kit */}
-      <main className="relative z-10 flex-1 min-h-0 flex flex-col">
+      {/* Guaranteed Phone-Landscape Split Stage */}
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+        {/* Top Rhythm / Notation Section */}
         <section
-          aria-label="Nota ve Şelale Görünümü"
-          className={
-            trainer.visualMode === 'waterfall'
-              ? 'flex-[45] min-h-[140px]'
-              : 'flex-[38] min-h-[130px]'
-          }
+          aria-label="Ritim ve Nota Görünümü"
+          className="relative flex-[54] min-h-0 overflow-hidden"
         >
-          {trainer.visualMode === 'waterfall' ? (
-            <WaterfallCanvas
+          {trainer.visualMode === 'grid' && (
+            <RhythmGridCanvas
               lesson={activeLesson}
               snapshot={snapshot}
               padGlows={trainer.padGlows}
+              activeLessonPadIds={trainer.activeLessonPadIds}
             />
-          ) : (
+          )}
+          {trainer.visualMode === 'staff' && (
             <StaffNotationCanvas
               lesson={activeLesson}
               snapshot={snapshot}
               padGlows={trainer.padGlows}
             />
           )}
+          {trainer.visualMode === 'waterfall' && (
+            <WaterfallCanvas
+              lesson={activeLesson}
+              snapshot={snapshot}
+              padGlows={trainer.padGlows}
+            />
+          )}
+
+          {/* Guided Intro Non-Blocking Top Coaching Card */}
+          {guidedStage === 'intro' && (
+            <div
+              data-testid="intro-coaching-card"
+              className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3.5 py-1.5 rounded-2xl bg-[#0F1629]/90 border border-indigo-400/40 shadow-[0_8px_30px_rgba(0,0,0,0.65)] backdrop-blur-md max-w-[94%]"
+            >
+              {trainer.introTargetPad !== null ? (
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200 font-bold tabular-nums">
+                    {Math.min(trainer.introStepIndex + 1, trainer.introTotalSteps)}/
+                    {trainer.introTotalSteps}
+                  </span>
+                  <span className="font-bold text-slate-100 whitespace-nowrap">
+                    {trainer.introConfirmedPad !== null
+                      ? `Harika! ${PAD_META[trainer.introConfirmedPad].label} onaylandı!`
+                      : `Sıradaki parçaya vur: ${PAD_META[trainer.introTargetPad].label}`}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="font-bold text-amber-200 whitespace-nowrap">
+                    Harika! Devam etmek için Snare&apos;e vur
+                  </span>
+                  {isIntroReady && (
+                    <button
+                      type="button"
+                      data-testid="intro-continue-btn"
+                      onClick={() => trainer.triggerHandsFreeAction('continue')}
+                      className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border-2 border-amber-400 hover:bg-amber-400/30 text-amber-100 text-[11px] font-extrabold transition cursor-pointer neon-snare-ring whitespace-nowrap"
+                    >
+                      <span>→ SNARE</span>
+                      <span className="text-amber-300">Devam Et</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-amber-300" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="intro-skip-btn"
+                onClick={trainer.skipIntro}
+                className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 text-[11px] font-bold text-slate-200 transition cursor-pointer shrink-0"
+              >
+                Atla
+              </button>
+            </div>
+          )}
+
+          {/* Compact Floating Stage Pill during Watch / Play */}
+          {(guidedStage === 'watch' || guidedStage === 'play') && (
+            <div
+              data-testid="stage-floating-pill"
+              className={`pointer-events-none absolute top-2.5 right-3 z-20 px-2.5 py-0.5 rounded-full border text-[11px] font-bold backdrop-blur-sm ${
+                guidedStage === 'watch'
+                  ? 'bg-indigo-950/80 border-indigo-400/60 text-indigo-200'
+                  : 'bg-cyan-950/80 border-cyan-400/60 text-cyan-200'
+              }`}
+            >
+              {guidedStage === 'watch' ? 'İzle ve Dinle' : 'Sıra Sende'}
+            </div>
+          )}
+
+          {/* Sleek Quick-Start Overlay when Free Practice is Idle */}
+          {guidedStage === 'free' && snapshot.phase === 'idle' && (
+            <div className="pointer-events-none absolute bottom-3 right-3 z-20 flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="free-watch-btn"
+                onClick={handleWatchAndListen}
+                className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-950/85 hover:bg-indigo-900/90 border border-indigo-400/60 text-indigo-100 text-xs font-bold shadow-lg transition cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5 text-indigo-300" />
+                <span>İzle & Dinle</span>
+              </button>
+              <button
+                type="button"
+                data-testid="free-start-btn"
+                onClick={() => {
+                  setSummaryDismissed(false);
+                  trainer.startYourTurn();
+                }}
+                className="pointer-events-auto flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold shadow-[0_0_18px_rgba(34,211,238,0.45)] transition cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Başlat</span>
+              </button>
+            </div>
+          )}
         </section>
 
+        {/* Bottom Interactive CSD15 Drum Kit */}
         <section
           aria-label="Etkileşimli Carlsbro CSD15 Davul Kiti"
-          className={
-            trainer.visualMode === 'waterfall'
-              ? 'flex-[55] min-h-[170px]'
-              : 'flex-[62] min-h-[180px]'
-          }
+          className="relative flex-[46] min-h-[145px] overflow-hidden"
         >
           <Csd15DrumKit
             padGlows={trainer.padGlows}
+            activeLessonPadIds={trainer.activeLessonPadIds}
+            introTargetPad={
+              guidedStage === 'intro' ? trainer.introTargetPad : null
+            }
+            introConfirmedPad={
+              guidedStage === 'intro' ? trainer.introConfirmedPad : null
+            }
             onPadHit={(voice, velocity) =>
               trainer.triggerVirtualPad(voice, velocity, 'touch')
             }
@@ -169,6 +283,39 @@ export const App: React.FC = () => {
       </main>
 
       {/* Modals */}
+      <PauseMenuModal
+        open={trainer.pauseMenuOpen}
+        activeLesson={activeLesson}
+        snapshot={snapshot}
+        visualMode={trainer.visualMode}
+        volume={trainer.volume}
+        guidedFlowEnabled={trainer.guidedFlowEnabled}
+        muteUserHitSynthOnMidi={trainer.muteUserHitSynthOnMidi}
+        onResume={() => trainer.setPauseMenuOpen(false)}
+        onReplay={handleRestart}
+        onWatchAndListen={handleWatchAndListen}
+        onOpenLessons={() => {
+          trainer.setPauseMenuOpen(false);
+          setLessonModalOpen(true);
+        }}
+        onOpenMidiSetup={() => {
+          trainer.setPauseMenuOpen(false);
+          setMidiModalOpen(true);
+        }}
+        onVisualModeChange={trainer.setVisualMode}
+        onTempoScaleChange={trainer.setTempoScale}
+        onToggleWaitMode={() => trainer.setWaitMode(!snapshot.waitMode)}
+        onToggleMetronome={() =>
+          trainer.setMetronomeEnabled(!snapshot.metronomeEnabled)
+        }
+        onLoopRangeChange={trainer.setLoopRange}
+        onToggleGuidedFlow={() =>
+          trainer.setGuidedFlowEnabled(!trainer.guidedFlowEnabled)
+        }
+        onToggleMuteUserHitSynthOnMidi={trainer.setMuteUserHitSynthOnMidi}
+        onVolumeChange={trainer.setVolume}
+      />
+
       <LessonLibraryModal
         open={lessonModalOpen}
         onClose={() => setLessonModalOpen(false)}
@@ -197,10 +344,12 @@ export const App: React.FC = () => {
         onCancelMidiLearn={trainer.cancelMidiLearn}
         onUpdateConfig={trainer.updateMidiConfig}
         onResetDefaults={trainer.resetMidiDefaults}
+        muteUserHitSynthOnMidi={trainer.muteUserHitSynthOnMidi}
+        onToggleMuteUserHitSynthOnMidi={trainer.setMuteUserHitSynthOnMidi}
       />
 
       <SessionSummaryModal
-        open={snapshot.phase === 'completed' && !snapshot.isDemo && !summaryDismissed}
+        open={summaryOpen}
         onClose={() => setSummaryDismissed(true)}
         lesson={activeLesson}
         stats={snapshot.stats}

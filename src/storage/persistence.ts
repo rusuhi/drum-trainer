@@ -86,11 +86,13 @@ function writeJson(
 
 export function createDefaultUserPreferences(): UserPreferences {
   return {
-    visualMode: 'waterfall',
+    visualMode: 'grid',
     tempoScale: 1,
     waitMode: false,
     metronomeEnabled: true,
     volume: 0.85,
+    muteUserHitSynthOnMidi: true,
+    guidedFlowEnabled: true,
   };
 }
 
@@ -290,7 +292,9 @@ export function loadUserPreferences(): UserPreferences {
   }
 
   const visualMode: VisualMode =
-    parsed.visualMode === 'staff' || parsed.visualMode === 'waterfall'
+    parsed.visualMode === 'grid' ||
+    parsed.visualMode === 'staff' ||
+    parsed.visualMode === 'waterfall'
       ? parsed.visualMode
       : defaults.visualMode;
 
@@ -310,6 +314,14 @@ export function loadUserPreferences(): UserPreferences {
       typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
         ? clamp(parsed.volume, 0, 1)
         : defaults.volume,
+    muteUserHitSynthOnMidi:
+      typeof parsed.muteUserHitSynthOnMidi === 'boolean'
+        ? parsed.muteUserHitSynthOnMidi
+        : defaults.muteUserHitSynthOnMidi,
+    guidedFlowEnabled:
+      typeof parsed.guidedFlowEnabled === 'boolean'
+        ? parsed.guidedFlowEnabled
+        : defaults.guidedFlowEnabled,
   };
 }
 
