@@ -2,6 +2,7 @@ node_modules
 dist
 .agents/temp
 *.tsbuildinfo
+*.apk
 
 # Android / Gradle build outputs
 android/.gradle
