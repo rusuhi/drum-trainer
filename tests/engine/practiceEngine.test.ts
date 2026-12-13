@@ -577,4 +577,49 @@ describe('practiceEngine', () => {
     expect(met2).toEqual([-4, -3, -2, -1]);
     expect(back2.map((x) => x.m)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
   });
+
+  it('unblocks Wait Mode when setWaitMode(false) is called while paused, and restores chord notes when unmuting', () => {
+    // 1. setWaitMode(false) while paused in waiting -> resume() transitions cleanly to 'playing'
+    const engine = createPracticeEngine(
+      makeLesson([{ id: 'w-snare', beat: 1, voice: 'snare' }], { totalMeasures: 1 }),
+      { waitMode: true },
+    );
+    engine.start(0);
+    expect(engine.tick(5000).phase).toBe('waiting');
+    engine.pause(5100);
+    expect(engine.getSnapshot().phase).toBe('paused');
+
+    engine.setWaitMode(false);
+    expect(engine.getSnapshot().waitingNoteIds).toEqual([]);
+    expect(engine.getSnapshot().waitingPadIds).toEqual([]);
+
+    engine.resume(5200);
+    expect(engine.getSnapshot().phase).toBe('playing');
+
+    // 2. Mute then unmute one pad of a waiting chord while paused restores its waitingNoteIds/waitingPadIds
+    const chordEngine = createPracticeEngine(
+      makeLesson(
+        [
+          { id: 'c-kick', beat: 1, voice: 'kick' },
+          { id: 'c-snare', beat: 1, voice: 'snare' },
+        ],
+        { totalMeasures: 1 },
+      ),
+      { waitMode: true },
+    );
+    chordEngine.start(0);
+    expect(chordEngine.tick(5000).phase).toBe('waiting');
+    chordEngine.pause(5100);
+
+    chordEngine.setMutedPads(['kick']);
+    expect(chordEngine.getSnapshot().waitingNoteIds).toEqual(['c-snare']);
+    expect(chordEngine.getSnapshot().waitingPadIds).toEqual(['snare']);
+
+    chordEngine.setMutedPads([]);
+    expect(chordEngine.getSnapshot().waitingNoteIds).toEqual(['c-kick', 'c-snare']);
+    expect(chordEngine.getSnapshot().waitingPadIds).toEqual(['kick', 'snare']);
+
+    chordEngine.resume(5200);
+    expect(chordEngine.getSnapshot().phase).toBe('waiting');
+  });
 });

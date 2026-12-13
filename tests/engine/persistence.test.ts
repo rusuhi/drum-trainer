@@ -371,5 +371,30 @@ describe('persistence', () => {
     const cleared = resetPracticeAnalytics();
     expect(cleared).toEqual(createDefaultPracticeAnalytics());
     expect(loadPracticeAnalytics()).toEqual(createDefaultPracticeAnalytics());
+
+    // Invalid calendar dates like 2026-99-99 or 2026-02-31 are normalized to null
+    localStorage.setItem(
+      STORAGE_KEYS.ANALYTICS,
+      JSON.stringify({
+        streakDays: 3,
+        lastPracticeDate: '2026-02-31',
+        totalPracticeSeconds: 50,
+        totalSessions: 2,
+      }),
+    );
+    expect(loadPracticeAnalytics().lastPracticeDate).toBeNull();
+    localStorage.setItem(
+      STORAGE_KEYS.ANALYTICS,
+      JSON.stringify({
+        streakDays: 3,
+        lastPracticeDate: '2026-99-99',
+        totalPracticeSeconds: 50,
+        totalSessions: 2,
+      }),
+    );
+    expect(loadPracticeAnalytics().lastPracticeDate).toBeNull();
+    const recovered = recordPracticeSession(baseStats, 10, '2026-05-01');
+    expect(recovered.streakDays).toBe(1);
+    expect(recovered.lastPracticeDate).toBe('2026-05-01');
   });
 });

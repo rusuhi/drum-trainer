@@ -431,7 +431,16 @@ function parseDateDayMs(dateStr: string): number | null {
   const month = Number(match[2]);
   const day = Number(match[3]);
   const ms = Date.UTC(year, month - 1, day);
-  return Number.isFinite(ms) ? ms : null;
+  if (!Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return ms;
 }
 
 function getTodayDateString(): string {

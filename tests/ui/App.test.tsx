@@ -1,11 +1,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '../../src/App';
 import { Csd15DrumKit } from '../../src/components/Csd15DrumKit';
 import { MidiSetupModal } from '../../src/components/MidiSetupModal';
 import { NotationOverlayBadges } from '../../src/components/notationHelpers';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
+import { StepSequencerModal } from '../../src/components/StepSequencerModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
 import type {
@@ -845,5 +846,77 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(hfToggle).toBeChecked();
     fireEvent.click(hfToggle);
     expect(hfToggle).not.toBeChecked();
+  });
+
+  it('rounds decimal meanDeltaMs cleanly in SessionSummaryModal, cancels active calibration on MidiSetupModal close, and shows StepSequencerModal quota errors without closing', () => {
+    const roundedStats: PracticeStats = {
+      score: 900,
+      combo: 0,
+      maxCombo: 9,
+      accuracy: 90,
+      counts: { perfect: 6, good: 3, early: 0, late: 1, miss: 0 },
+      extraHits: 0,
+      perPad: {
+        hihat: { hit: 5, total: 5, deltaSumMs: 42, deltaCount: 5 },
+        hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        crash: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        snare: { hit: 5, total: 5, deltaSumMs: 41, deltaCount: 5 },
+        tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        kick: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      },
+      timingDeltasMs: [10, 10, 5],
+      meanDeltaMs: 8.333333333333334,
+    };
+
+    const { unmount } = render(
+      <SessionSummaryModal
+        open={true}
+        onClose={vi.fn()}
+        lesson={BUILT_IN_LESSONS[0]}
+        stats={roundedStats}
+        hasNextLesson={false}
+        onReplay={vi.fn()}
+        onNextLesson={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('micro-timing-bar')).toHaveTextContent('Geç (+8 ms)');
+    expect(screen.getByTestId('micro-timing-bar')).not.toHaveTextContent('8.333');
+    unmount();
+
+    const onSeqClose = vi.fn();
+    const { unmount: unmountSeq } = render(
+      <StepSequencerModal
+        open={true}
+        onClose={onSeqClose}
+        onCreateLesson={() => {
+          throw new Error('Depolama alanı dolu!');
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('sequencer-save-btn'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Depolama alanı dolu!');
+    expect(onSeqClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('step-sequencer-modal')).toBeInTheDocument();
+    unmountSeq();
+
+    render(<App />);
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    fireEvent.click(screen.getByTestId('pause-midi-btn'));
+    fireEvent.click(screen.getByTestId('start-calibration-btn'));
+    expect(screen.getByTestId('cancel-calibration-btn')).toBeInTheDocument();
+
+    const midiModal = screen.getByTestId('midi-setup-modal');
+    fireEvent.click(within(midiModal).getByLabelText('Kapat'));
+    expect(screen.queryByTestId('midi-setup-modal')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pause-menu-btn'));
+    fireEvent.click(screen.getByTestId('pause-midi-btn'));
+    expect(screen.getByTestId('start-calibration-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('calibration-status')).toHaveTextContent(
+      'Otomatik Kalibrasyon Hazır',
+    );
   });
 });

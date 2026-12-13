@@ -89,7 +89,9 @@ export const SessionSummaryModal: React.FC<SessionSummaryModalProps> = ({
           ? '#22D3EE'
           : '#FBBF24';
 
-  const meanDeltaMs = stats.meanDeltaMs ?? null;
+  const rawMeanDeltaMs = stats.meanDeltaMs ?? null;
+  const meanDeltaMs =
+    rawMeanDeltaMs === null ? null : Math.round(rawMeanDeltaMs) || 0;
   const microTimingText =
     meanDeltaMs === null
       ? 'Ölçüm yok'

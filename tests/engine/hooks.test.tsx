@@ -1028,7 +1028,7 @@ describe('useDrumTrainer', () => {
     expect(result.current.activeLesson.id).toBe('lesson-02-snare-dortluk');
     expect(result.current.pauseMenuOpen).toBe(false);
 
-    // Disable handsFreePauseEnabled -> all pause shortcuts suppressed
+    // Disable handsFreePauseEnabled -> all pause shortcuts AND direct triggerHandsFreeAction suppressed
     act(() => {
       result.current.setHandsFreePauseEnabled(false);
       result.current.startYourTurn();
@@ -1041,11 +1041,179 @@ describe('useDrumTrainer', () => {
         });
         vi.advanceTimersByTime(400);
       }
+      result.current.triggerHandsFreeAction('continue');
+      result.current.triggerHandsFreeAction('replay');
     });
     expect(result.current.handsFreePauseEnabled).toBe(false);
     expect(result.current.pauseMenuOpen).toBe(true);
+    expect(result.current.snapshot.phase).toBe('paused');
     expect(result.current.snapshot.tempoScale).toBe(1);
     expect(result.current.activeLesson.id).toBe('lesson-02-snare-dortluk');
+
+    unmount();
+  });
+
+  it('cancels active latency calibration on selectLesson, startPractice, setGuidedFlowEnabled, resetMidiDefaults, and pause resume', async () => {
+    vi.useFakeTimers();
+
+    const mockPort: {
+      id: string;
+      name: string;
+      onmidimessage: ((event: { data: Uint8Array; timeStamp: number }) => void) | null;
+    } = {
+      id: 'usb-cal-cancel',
+      name: 'Test USB Drum',
+      onmidimessage: null,
+    };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue({
+        inputs: new Map([['usb-cal-cancel', mockPort]]),
+        onstatechange: null,
+      }),
+    });
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+    await act(async () => {
+      await result.current.connectUsb('usb-cal-cancel');
+    });
+
+    // 1. selectLesson cancels active calibration & timers
+    act(() => {
+      result.current.startLatencyCalibration();
+    });
+    expect(result.current.calibrationState.active).toBe(true);
+    act(() => {
+      result.current.selectLesson('lesson-02-snare-dortluk');
+      vi.advanceTimersByTime(5500);
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+    expect(result.current.midiConfig.latencyOffsetMs).toBe(0);
+
+    // 2. startPractice cancels active calibration so user hits reach PracticeEngine
+    act(() => {
+      result.current.startLatencyCalibration();
+    });
+    expect(result.current.calibrationState.active).toBe(true);
+    act(() => {
+      result.current.startPractice(false);
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+    act(() => {
+      mockPort.onmidimessage?.({
+        data: new Uint8Array([0x99, 36, 100]),
+        timeStamp: performance.now(),
+      });
+    });
+    expect(result.current.snapshot.stats.extraHits).toBe(1);
+
+    // 3. setGuidedFlowEnabled, resetMidiDefaults, and setPauseMenuOpen(false) cancel active calibration
+    act(() => {
+      result.current.startLatencyCalibration();
+      result.current.setGuidedFlowEnabled(false);
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+
+    act(() => {
+      result.current.startLatencyCalibration();
+      result.current.resetMidiDefaults();
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+
+    act(() => {
+      result.current.startYourTurn();
+      result.current.startLatencyCalibration();
+      result.current.setPauseMenuOpen(false);
+    });
+    expect(result.current.calibrationState.active).toBe(false);
+
+    unmount();
+  });
+
+  it('auto-pauses active playback when overlay modal opens, blocks Space/keyboard shortcuts, and excludes paused idle time from analytics', () => {
+    vi.useFakeTimers();
+    const mockBacking: backingTrackSynthModule.BackingTrackSynth = {
+      resume: vi.fn().mockResolvedValue(undefined),
+      setVolume: vi.fn(),
+      setEnabled: vi.fn(),
+      scheduleBeat: vi.fn(),
+      stopAll: vi.fn(),
+      dispose: vi.fn(),
+    };
+    vi.spyOn(backingTrackSynthModule, 'createBackingTrackSynth').mockReturnValue(
+      mockBacking,
+    );
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    const shortLesson: Lesson = {
+      id: 'custom-pause-clock',
+      title: 'Kısa Test',
+      description: 'Clock exclusion test',
+      category: 'Rock',
+      difficulty: 1,
+      bpm: 100,
+      beatsPerMeasure: 4,
+      beatUnit: 4,
+      totalMeasures: 1,
+      notes: [{ id: 'n1', beat: 0, voice: 'kick' }],
+    };
+
+    act(() => {
+      result.current.setGuidedFlowEnabled(false);
+      result.current.createCustomLesson(shortLesson);
+      result.current.startYourTurn();
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current.snapshot.phase).toBe('count_in');
+
+    // Opening overlay modal pauses playback and stops backing track
+    vi.mocked(mockBacking.stopAll).mockClear();
+    act(() => {
+      result.current.setOverlayModalOpen(true);
+    });
+    expect(result.current.snapshot.phase).toBe('paused');
+    expect(mockBacking.stopAll).toHaveBeenCalled();
+
+    // Keyboard Space while overlay is open does NOT call preventDefault or trigger kick
+    const spaceEvt = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+    act(() => {
+      window.dispatchEvent(spaceEvt);
+    });
+    expect(spaceEvt.defaultPrevented).toBe(false);
+    expect(result.current.padGlows.kick.intensity).toBe(0);
+
+    // Stay paused for 120 seconds, then close overlay and resume via togglePause
+    act(() => {
+      vi.advanceTimersByTime(120_000);
+      result.current.setOverlayModalOpen(false);
+      result.current.togglePause();
+    });
+    expect(result.current.snapshot.phase).toBe('count_in');
+
+    // Also verify Space inside pauseMenuOpen does not fire kick or preventDefault
+    act(() => {
+      result.current.setPauseMenuOpen(true);
+    });
+    const pauseSpaceEvt = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+    act(() => {
+      window.dispatchEvent(pauseSpaceEvt);
+    });
+    expect(pauseSpaceEvt.defaultPrevented).toBe(false);
+    expect(result.current.padGlows.kick.intensity).toBe(0);
+
+    // Pause another 60s, then resume and finish remaining ~2.8s of the 4.8s song
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+      result.current.setPauseMenuOpen(false);
+      vi.advanceTimersByTime(3200);
+    });
+
+    expect(result.current.snapshot.phase).toBe('completed');
+    expect(result.current.analytics.totalSessions).toBe(1);
+    // Active play was ~5.2s (2.0s + 3.2s), NOT 185s (which includes 180s paused time)
+    expect(result.current.analytics.totalPracticeSeconds).toBeLessThan(15);
+    expect(result.current.analytics.totalPracticeSeconds).toBeGreaterThanOrEqual(4);
 
     unmount();
   });

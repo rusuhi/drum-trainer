@@ -173,8 +173,16 @@ export const StepSequencerModal: React.FC<StepSequencerModalProps> = ({
       isImported: true,
     };
 
-    onCreateLesson(lesson);
-    onClose();
+    try {
+      onCreateLesson(lesson);
+      onClose();
+    } catch (err: unknown) {
+      setValidationError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Ritim kaydedilemedi.',
+      );
+    }
   };
 
   return (

@@ -411,7 +411,12 @@ export const App: React.FC = () => {
 
       <MidiSetupModal
         open={midiModalOpen}
-        onClose={() => setMidiModalOpen(false)}
+        onClose={() => {
+          if (trainer.calibrationState.active) {
+            trainer.cancelLatencyCalibration();
+          }
+          setMidiModalOpen(false);
+        }}
         midiConfig={trainer.midiConfig}
         bleStatus={trainer.bleStatus}
         usbStatus={trainer.usbStatus}

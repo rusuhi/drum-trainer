@@ -168,8 +168,8 @@ function safeDisconnect(node: unknown): void {
   if (candidate && typeof candidate.disconnect === 'function') {
     try {
       candidate.disconnect();
-    } catch {
-      // Ignore disconnect errors during cleanup.
+    } catch (err) {
+      console.warn('BackingTrack node disconnect error:', err);
     }
   }
 }
@@ -302,19 +302,18 @@ export function createBackingTrackSynth(
       return;
     }
     const now = ctx.currentTime;
+    pruneExpiredNodes(now);
     for (const node of activeNodes) {
-      try {
-        node.gain.gain.cancelScheduledValues(now);
-        const currentValue = Math.max(node.gain.gain.value || 0.0005, 0.0005);
-        node.gain.gain.setValueAtTime(currentValue, now);
-        node.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
-      } catch {
-        // Ignore envelope errors on disposed/stubbed nodes.
-      }
+      node.gain.gain.cancelScheduledValues(now);
+      const currentValue = Math.max(node.gain.gain.value || 0.0005, 0.0005);
+      node.gain.gain.setValueAtTime(currentValue, now);
+      node.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
       try {
         node.osc.stop(now + 0.02);
-      } catch {
-        // Ignore stop errors if oscillator already ended.
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === 'InvalidStateError')) {
+          console.warn('BackingTrack oscillator stop error:', err);
+        }
       }
       safeDisconnect(node.osc);
       safeDisconnect(node.gain);

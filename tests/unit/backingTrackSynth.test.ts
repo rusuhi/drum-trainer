@@ -288,4 +288,49 @@ describe('backingTrackSynth', () => {
     expect(() => synth.dispose()).not.toThrow();
     expect(factory).not.toHaveBeenCalled();
   });
+
+  it('stopAll prunes expired nodes and logs unexpected stop/disconnect errors while tolerating InvalidStateError', () => {
+    const harness = createStubAudioHarness({ withDisconnect: true });
+    const synth = createBackingTrackSynth(() => harness.ctx);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    synth.scheduleBeat({
+      category: 'Temel',
+      measureIndex: 0,
+      beatInMeasure: 0,
+      bpm: 120,
+      tempoScale: 1,
+    });
+
+    // Advance currentTime far past scheduled node expiration -> stopAll must prune them cleanly
+    harness.mockCtx.currentTime = 10.0;
+    synth.stopAll();
+    for (const g of harness.gainNodes.slice(1)) {
+      expect(g.gain.cancelScheduledValues).not.toHaveBeenCalled();
+    }
+
+    // Schedule active notes and simulate InvalidStateError (silent) vs unexpected error (warn)
+    const prevCount = harness.oscillators.length;
+    synth.scheduleBeat({
+      category: 'Temel',
+      measureIndex: 1,
+      beatInMeasure: 0,
+      bpm: 120,
+      tempoScale: 1,
+    });
+    const newOscs = harness.oscillators.slice(prevCount);
+    newOscs[0].stop.mockImplementation(() => {
+      throw new DOMException('already stopped', 'InvalidStateError');
+    });
+    newOscs[1].stop.mockImplementation(() => {
+      throw new Error('unexpected stop failure');
+    });
+    newOscs[0].disconnect!.mockImplementation(() => {
+      throw new Error('unexpected disconnect failure');
+    });
+
+    synth.stopAll();
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+    warnSpy.mockRestore();
+  });
 });

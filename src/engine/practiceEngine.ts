@@ -516,12 +516,18 @@ export function createPracticeEngine(
 
     setWaitMode(enabled) {
       waitMode = enabled;
-      if (!enabled && phase === 'waiting') {
-        waitingNoteIds = [];
-        waitingPadIds = [];
-        phase = 'playing';
-        anchorBeat = currentBeat;
-        anchorTimeMs = lastTickMs;
+      if (!enabled) {
+        if (phase === 'waiting') {
+          waitingNoteIds = [];
+          waitingPadIds = [];
+          phase = 'playing';
+          anchorBeat = currentBeat;
+          anchorTimeMs = lastTickMs;
+        } else if (phase === 'paused' && phaseBeforePause === 'waiting') {
+          waitingNoteIds = [];
+          waitingPadIds = [];
+          phaseBeforePause = 'playing';
+        }
       }
     },
 
@@ -532,11 +538,21 @@ export function createPracticeEngine(
     setMutedPads(pads) {
       mutedPadSet = new Set(pads.filter((p) => ALL_PADS_SET.has(p)));
 
-      if (waitingNoteIds.length > 0) {
-        waitingNoteIds = waitingNoteIds.filter((id) => {
-          const note = sortedNotes.find((n) => n.id === id);
-          return note ? !isNoteMuted(note) : false;
-        });
+      if (
+        phase === 'waiting' ||
+        (phase === 'paused' && phaseBeforePause === 'waiting')
+      ) {
+        const { minBeat, maxBeat } = getActiveBeatBounds();
+        waitingNoteIds = sortedNotes
+          .filter(
+            (n) =>
+              n.beat >= minBeat &&
+              n.beat < maxBeat &&
+              judgedNoteGrades[n.id] === undefined &&
+              !isNoteMuted(n) &&
+              Math.abs(n.beat - currentBeat) <= CHORD_GROUP_TOLERANCE_BEATS,
+          )
+          .map((n) => n.id);
         refreshWaitingState();
 
         if (waitingNoteIds.length === 0) {
@@ -544,7 +560,7 @@ export function createPracticeEngine(
             phase = 'playing';
             anchorBeat = currentBeat;
             anchorTimeMs = lastTickMs;
-          } else if (phase === 'paused' && phaseBeforePause === 'waiting') {
+          } else {
             phaseBeforePause = 'playing';
           }
         }
