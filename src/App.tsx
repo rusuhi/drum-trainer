@@ -166,13 +166,20 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
   };
 
   const handleBackToHome = () => {
-    trainer.setPauseMenuOpen(false);
+    trainer.setOverlayModalOpen(true);
+    if (trainer.pauseMenuOpen) {
+      trainer.setPauseMenuOpen(false);
+    }
+    setDrawerOpen(false);
     setActiveScreen('home');
   };
 
   const handleSelectLessonFromHome = (lessonId: string) => {
     setSummaryDismissed(false);
-    trainer.setPauseMenuOpen(false);
+    setDrawerOpen(false);
+    if (trainer.pauseMenuOpen) {
+      trainer.setPauseMenuOpen(false);
+    }
     trainer.selectLesson(lessonId);
     setActiveScreen('practice');
   };
@@ -180,7 +187,10 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
   const handleImportMidiFromHome = async (file: File) => {
     const imported = await trainer.importMidiFile(file);
     setSummaryDismissed(false);
-    trainer.setPauseMenuOpen(false);
+    setDrawerOpen(false);
+    if (trainer.pauseMenuOpen) {
+      trainer.setPauseMenuOpen(false);
+    }
     setActiveScreen('practice');
     return imported;
   };
@@ -416,7 +426,7 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
 
       {/* Side Drawer & Modals */}
       <SideDrawer
-        open={drawerOpen}
+        open={activeScreen === 'home' && drawerOpen}
         onClose={() => setDrawerOpen(false)}
         records={trainer.records}
         analytics={trainer.analytics}
@@ -550,6 +560,7 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
         onClose={() => setSequencerModalOpen(false)}
         onCreateLesson={(lesson) => {
           setSummaryDismissed(false);
+          setDrawerOpen(false);
           trainer.createCustomLesson(lesson);
           setActiveScreen('practice');
         }}

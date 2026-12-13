@@ -6,6 +6,7 @@ import { Csd15DrumKit } from '../../src/components/Csd15DrumKit';
 import { MidiSetupModal } from '../../src/components/MidiSetupModal';
 import { NotationOverlayBadges } from '../../src/components/notationHelpers';
 import { SessionSummaryModal } from '../../src/components/SessionSummaryModal';
+import { SideDrawer } from '../../src/components/SideDrawer';
 import { StepSequencerModal } from '../../src/components/StepSequencerModal';
 import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
 import { createDefaultMidiConfig } from '../../src/midi/midiMapper';
@@ -1021,7 +1022,7 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(screen.getByTestId('home-screen')).toBeInTheDocument();
   });
 
-  it('starts HomeScreen on the unit containing the first uncompleted built-in lesson', () => {
+  it('starts HomeScreen on the unit containing the first uncompleted built-in lesson and syncs carousel scrollLeft on mount and tab return', () => {
     const passingStats: PracticeStats = {
       score: 1000,
       combo: 0,
@@ -1048,16 +1049,41 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
       saveLessonRecord(passingStats, BUILT_IN_LESSONS[i].id);
     }
 
-    render(<App />);
-    expect(screen.getByTestId('unit-card-unit-2')).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
-    expect(
-      within(screen.getByTestId('unit-card-unit-2')).getByTestId(
-        'home-start-lesson-btn',
-      ),
-    ).toBeInTheDocument();
+    const clientWidthSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset?.testid === 'home-unit-carousel' ? 844 : 0;
+      });
+
+    try {
+      render(<App />);
+      expect(screen.getByTestId('unit-card-unit-2')).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      expect(
+        within(screen.getByTestId('unit-card-unit-2')).getByTestId(
+          'home-start-lesson-btn',
+        ),
+      ).toBeInTheDocument();
+
+      const expectedStep = 844 * 0.86 + 12;
+      expect(screen.getByTestId('home-unit-carousel').scrollLeft).toBeCloseTo(
+        expectedStep,
+        1,
+      );
+
+      // Navigate to Gelişim and back to Kurslar -> scrollLeft must re-align to Unit 2
+      fireEvent.click(screen.getByTestId('home-tab-analytics'));
+      expect(screen.queryByTestId('home-unit-carousel')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('home-tab-courses'));
+      expect(screen.getByTestId('home-unit-carousel').scrollLeft).toBeCloseTo(
+        expectedStep,
+        1,
+      );
+    } finally {
+      clientWidthSpy.mockRestore();
+    }
   });
 
   it('supports Özel & MIDI tab (StepSequencer, custom play/delete, .mid import & error alert) and Gelişim tab + reset', async () => {
@@ -1220,5 +1246,70 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
 
     fireEvent.click(screen.getByTestId('back-to-home-btn'));
     expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+  });
+
+  it('truncates long external MIDI device names safely inside SideDrawer connection badge', () => {
+    render(
+      <SideDrawer
+        open={true}
+        onClose={vi.fn()}
+        records={{}}
+        analytics={{
+          streakDays: 0,
+          lastPracticeDate: null,
+          totalPracticeSeconds: 0,
+          totalSessions: 0,
+          perPadStats: {
+            hihat: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            hihat_pedal: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            crash: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            snare: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            tom1: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            kick: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            tom2: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            tom3: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+            ride: { hit: 0, miss: 0, deltaSumMs: 0, deltaCount: 0 },
+          },
+        }}
+        bleStatus={{
+          kind: 'ble',
+          state: 'connected',
+          deviceName: 'Carlsbro CSD15 Bluetooth MIDI Adapter Pro',
+          error: null,
+          supported: true,
+        }}
+        usbStatus={{
+          kind: 'usb',
+          state: 'disconnected',
+          deviceName: null,
+          error: null,
+          supported: false,
+        }}
+        visualMode="grid"
+        volume={0.85}
+        metronomeEnabled={true}
+        backingTrackEnabled={false}
+        autoSpeedUpEnabled={false}
+        muteUserHitSynthOnMidi={true}
+        handsFreePauseEnabled={true}
+        onOpenAnalytics={vi.fn()}
+        onOpenMidiSetup={vi.fn()}
+        onVisualModeChange={vi.fn()}
+        onVolumeChange={vi.fn()}
+        onToggleMetronome={vi.fn()}
+        onToggleBackingTrack={vi.fn()}
+        onToggleAutoSpeedUp={vi.fn()}
+        onToggleMuteUserHitSynthOnMidi={vi.fn()}
+        onToggleHandsFreePause={vi.fn()}
+      />,
+    );
+
+    const badge = screen.getByTestId('drawer-connection-badge');
+    expect(badge.className).toContain('max-w-[155px]');
+    const labelSpan = within(badge).getByText(
+      'Carlsbro CSD15 Bluetooth MIDI Adapter Pro',
+    );
+    expect(labelSpan.className).toContain('truncate');
+    expect(labelSpan.className).toContain('max-w-[125px]');
   });
 });

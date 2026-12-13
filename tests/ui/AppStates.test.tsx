@@ -330,4 +330,20 @@ describe('App completion summary gating and v2 guided states', () => {
     expect(screen.queryByTestId('pause-menu-modal')).not.toBeInTheDocument();
     expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(true);
   });
+
+  it('does NOT call setPauseMenuOpen(false) when returning home from auto-paused practice with pauseMenuOpen=false', () => {
+    const state = buildTrainerState({
+      phase: 'paused',
+      isDemo: false,
+      guidedStage: 'free',
+      pauseMenuOpen: false,
+    });
+    mockUseDrumTrainer.mockReturnValue(state);
+    render(<App initialScreen="practice" />);
+
+    fireEvent.click(screen.getByTestId('back-to-home-btn'));
+    expect(state.setPauseMenuOpen).not.toHaveBeenCalled();
+    expect(state.setOverlayModalOpen).toHaveBeenLastCalledWith(true);
+    expect(screen.getByTestId('home-screen')).toBeInTheDocument();
+  });
 });

@@ -203,21 +203,21 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
 
         {/* 2. E-Drum Connection */}
         <section className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3 flex flex-col gap-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
               E-Drum Bağlantısı
             </span>
             <span
               data-testid="drawer-connection-badge"
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-200"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-200 max-w-[155px] min-w-0"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${conn.dotClass}`} />
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${conn.dotClass}`} />
               {conn.mode === 'usb' ? (
-                <Usb className="w-3 h-3 text-cyan-400" />
+                <Usb className="w-3 h-3 text-cyan-400 shrink-0" />
               ) : (
-                <Bluetooth className="w-3 h-3 text-cyan-400" />
+                <Bluetooth className="w-3 h-3 text-cyan-400 shrink-0" />
               )}
-              <span>{conn.label}</span>
+              <span className="truncate max-w-[125px]">{conn.label}</span>
             </span>
           </div>
 

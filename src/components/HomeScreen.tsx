@@ -1,4 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AlertCircle,
   Award,
@@ -176,6 +182,16 @@ function findInitialUnitIndex(
   return idx >= 0 ? idx : 0;
 }
 
+function getCarouselStepWidth(el: HTMLElement): number {
+  const first = el.children[0] as HTMLElement | undefined;
+  const second = el.children[1] as HTMLElement | undefined;
+  if (first && second) {
+    const delta = second.offsetLeft - first.offsetLeft;
+    if (delta > 0) return delta;
+  }
+  return el.clientWidth * 0.86 + 12;
+}
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   lessons,
   records,
@@ -202,6 +218,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const midiInputRef = useRef<HTMLInputElement | null>(null);
+  const activeUnitIndexRef = useRef(activeUnitIndex);
+  activeUnitIndexRef.current = activeUnitIndex;
+  const scrollTargetRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (activeTab !== 'courses') return;
+    const el = carouselRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    const stepWidth = getCarouselStepWidth(el);
+    if (stepWidth <= 0) return;
+    scrollTargetRef.current = null;
+    el.scrollLeft = activeUnitIndexRef.current * stepWidth;
+  }, [activeTab]);
 
   const conn = getCompactConnection(bleStatus, usbStatus);
   const customLessons = useMemo(
@@ -246,19 +283,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const clamped = Math.max(0, Math.min(units.length - 1, nextIndex));
     setActiveUnitIndex(clamped);
     const el = carouselRef.current;
-    if (el && typeof el.scrollTo === 'function' && el.clientWidth > 0) {
-      const stepWidth = el.clientWidth * 0.86 + 12;
-      el.scrollTo({
-        left: clamped * stepWidth,
-        behavior: 'smooth',
-      });
+    if (el && el.clientWidth > 0) {
+      const stepWidth = getCarouselStepWidth(el);
+      const targetLeft = clamped * stepWidth;
+      if (typeof el.scrollTo === 'function') {
+        scrollTargetRef.current = targetLeft;
+        el.scrollTo({
+          left: targetLeft,
+          behavior: 'smooth',
+        });
+      } else {
+        scrollTargetRef.current = null;
+        el.scrollLeft = targetLeft;
+      }
     }
   };
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
     if (!el || el.clientWidth <= 0) return;
-    const stepWidth = el.clientWidth * 0.86 + 12;
+    if (scrollTargetRef.current !== null) {
+      if (Math.abs(el.scrollLeft - scrollTargetRef.current) < 4) {
+        scrollTargetRef.current = null;
+      }
+      return;
+    }
+    const stepWidth = getCarouselStepWidth(el);
     if (stepWidth <= 0) return;
     const idx = Math.round(el.scrollLeft / stepWidth);
     const clamped = Math.max(0, Math.min(units.length - 1, idx));
@@ -275,16 +325,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setImportError(null);
     setImporting(true);
     try {
-      const imported = await onImportMidi(file);
-      onSelectLesson(imported.id);
+      await onImportMidi(file);
     } catch (err: unknown) {
+      if (!isMountedRef.current) return;
       const msg =
         err instanceof Error && err.message
           ? err.message
           : 'MIDI dosyası ayrıştırılamadı. Kanal 10 davul izi içeren geçerli bir .mid dosyası seçin.';
       setImportError(msg);
     } finally {
-      setImporting(false);
+      if (isMountedRef.current) {
+        setImporting(false);
+      }
     }
   };
 
@@ -396,6 +448,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div
             ref={carouselRef}
             onScroll={handleCarouselScroll}
+            onPointerDown={() => {
+              scrollTargetRef.current = null;
+            }}
+            onTouchStart={() => {
+              scrollTargetRef.current = null;
+            }}
+            onWheel={() => {
+              scrollTargetRef.current = null;
+            }}
             data-testid="home-unit-carousel"
             className="flex items-center overflow-x-auto snap-x snap-mandatory px-[7%] gap-3 studio-scroll"
           >
