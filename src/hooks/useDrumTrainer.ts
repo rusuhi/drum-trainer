@@ -495,7 +495,17 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     backing.setEnabled(prefsRef.current.backingTrackEnabled);
     backing.setVolume(prefsRef.current.backingTrackVolume);
     backingSynthRef.current = backing;
+    const unlockBackingAudio = () => {
+      if (prefsRef.current.backingTrackEnabled) {
+        void backing.resume();
+      }
+    };
+    window.addEventListener('pointerdown', unlockBackingAudio, {
+      passive: true,
+      once: true,
+    });
     return () => {
+      window.removeEventListener('pointerdown', unlockBackingAudio);
       backing.dispose();
       backingSynthRef.current = null;
     };
@@ -1033,6 +1043,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const connectBle = useCallback(async (scanAllDevices?: boolean) => {
     void synthRef.current?.resume();
+    void backingSynthRef.current?.resume();
     await bleAdapterRef.current!.connect({ scanAllDevices });
   }, []);
 
@@ -1042,6 +1053,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const connectUsb = useCallback(async (portId?: string) => {
     void synthRef.current?.resume();
+    void backingSynthRef.current?.resume();
     const usb = usbAdapterRef.current!;
     await usb.connect({ portId });
     if (usb.isSupported()) {
@@ -1215,9 +1227,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         }
         if (current.phase === 'paused') {
           void synthRef.current?.resume();
-          if (prefsRef.current.backingTrackEnabled) {
-            void backingSynthRef.current?.resume();
-          }
+          void backingSynthRef.current?.resume();
           if (!current.isDemo) {
             resumeActiveSessionClock(now);
           }
@@ -1273,9 +1283,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         cancelLatencyCalibration();
       }
       void synthRef.current?.resume();
-      if (prefsRef.current.backingTrackEnabled) {
-        void backingSynthRef.current?.resume();
-      }
+      void backingSynthRef.current?.resume();
       if (!current.isDemo) {
         resumeActiveSessionClock(now);
       }
@@ -1462,11 +1470,24 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const setBackingTrackEnabled = useCallback(
     (enabled: boolean) => {
-      updatePreferences({ backingTrackEnabled: enabled });
-      backingSynthRef.current?.setEnabled(enabled);
-      if (!enabled) {
-        backingSynthRef.current?.stopAll();
+      const backing = backingSynthRef.current;
+      if (enabled && backing) {
+        backing.setEnabled(true);
+        void backing.resume();
+        backing.scheduleBeat({
+          category: activeLessonRef.current.category,
+          measureIndex: 0,
+          beatInMeasure: 0,
+          bpm: activeLessonRef.current.bpm,
+          tempoScale: prefsRef.current.tempoScale,
+        });
+      } else {
+        backing?.setEnabled(enabled);
+        if (!enabled) {
+          backing?.stopAll();
+        }
       }
+      updatePreferences({ backingTrackEnabled: enabled });
     },
     [updatePreferences],
   );

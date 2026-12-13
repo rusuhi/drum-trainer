@@ -288,8 +288,8 @@ describe('useDrumTrainer', () => {
       pendingConnect = result.current.connectBle();
     });
 
-    // AudioContext.resume() must have been invoked synchronously before BleClient.initialize resolves
-    expect(mockAudioResume).toHaveBeenCalledTimes(1);
+    // AudioContext.resume() must have been invoked synchronously (synth + backingSynth) before BleClient.initialize resolves
+    expect(mockAudioResume).toHaveBeenCalledTimes(2);
 
     resolveInit();
     await act(async () => {
@@ -857,9 +857,13 @@ describe('useDrumTrainer', () => {
     expect(result.current.backingTrackEnabled).toBe(true);
     expect(result.current.backingTrackVolume).toBe(0.8);
     expect(mockBacking.setEnabled).toHaveBeenCalledWith(true);
+    expect(mockBacking.resume).toHaveBeenCalled();
+    expect(mockBacking.scheduleBeat).toHaveBeenCalled();
     expect(mockBacking.setVolume).toHaveBeenCalledWith(0.8);
 
     // Start practice & verify backing resume + scheduleBeat are called on non-count-in beats
+    vi.mocked(mockBacking.resume).mockClear();
+    vi.mocked(mockBacking.scheduleBeat).mockClear();
     act(() => {
       result.current.startYourTurn();
     });

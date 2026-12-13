@@ -49,97 +49,97 @@ const STYLE_CONFIGS: Record<Lesson['category'], StyleConfig> = {
   // I - V - vi - IV in C major
   Temel: {
     progression: [
-      { bassMidi: 36, chordMidi: [60, 64, 67] }, // C
-      { bassMidi: 43, chordMidi: [59, 62, 67] }, // G
-      { bassMidi: 45, chordMidi: [57, 60, 64] }, // Am
-      { bassMidi: 41, chordMidi: [57, 60, 65] }, // F
+      { bassMidi: 48, chordMidi: [60, 64, 67] }, // C
+      { bassMidi: 55, chordMidi: [59, 62, 67] }, // G
+      { bassMidi: 57, chordMidi: [57, 60, 64] }, // Am
+      { bassMidi: 53, chordMidi: [57, 60, 65] }, // F
     ],
     bassType: 'triangle',
     padType: 'sine',
-    bassFilterHz: 520,
-    padFilterHz: 1100,
-    bassLevel: 0.34,
-    padLevel: 0.14,
+    bassFilterHz: 1150,
+    padFilterHz: 1950,
+    bassLevel: 0.52,
+    padLevel: 0.36,
     groove: 'temel',
   },
   // vi - IV - I - V in G/Em rock
   Rock: {
     progression: [
-      { bassMidi: 40, chordMidi: [59, 64, 67] }, // Em
-      { bassMidi: 36, chordMidi: [60, 64, 67] }, // C
-      { bassMidi: 43, chordMidi: [59, 62, 67] }, // G
-      { bassMidi: 38, chordMidi: [57, 62, 66] }, // D
+      { bassMidi: 52, chordMidi: [59, 64, 67] }, // Em
+      { bassMidi: 48, chordMidi: [60, 64, 67] }, // C
+      { bassMidi: 55, chordMidi: [59, 62, 67] }, // G
+      { bassMidi: 50, chordMidi: [57, 62, 66] }, // D
     ],
     bassType: 'sawtooth',
     padType: 'triangle',
-    bassFilterHz: 680,
-    padFilterHz: 1350,
-    bassLevel: 0.32,
-    padLevel: 0.14,
+    bassFilterHz: 1350,
+    padFilterHz: 2200,
+    bassLevel: 0.54,
+    padLevel: 0.37,
     groove: 'rock',
   },
   // I - V - vi - IV in G major
   Pop: {
     progression: [
-      { bassMidi: 43, chordMidi: [59, 62, 67] }, // G
-      { bassMidi: 38, chordMidi: [57, 62, 66] }, // D
-      { bassMidi: 40, chordMidi: [59, 64, 67] }, // Em
-      { bassMidi: 36, chordMidi: [60, 64, 67] }, // C
+      { bassMidi: 55, chordMidi: [59, 62, 67] }, // G
+      { bassMidi: 50, chordMidi: [57, 62, 66] }, // D
+      { bassMidi: 52, chordMidi: [59, 64, 67] }, // Em
+      { bassMidi: 48, chordMidi: [60, 64, 67] }, // C
     ],
     bassType: 'triangle',
     padType: 'sine',
-    bassFilterHz: 600,
-    padFilterHz: 1400,
-    bassLevel: 0.33,
-    padLevel: 0.15,
+    bassFilterHz: 1250,
+    padFilterHz: 2300,
+    bassLevel: 0.53,
+    padLevel: 0.38,
     groove: 'pop',
   },
   // Dorian funk vamp: Dm7 - G7 - Dm7 - G7
   Funk: {
     progression: [
-      { bassMidi: 38, chordMidi: [60, 65, 69] }, // Dm7
-      { bassMidi: 43, chordMidi: [59, 65, 67] }, // G7
-      { bassMidi: 38, chordMidi: [60, 65, 69] }, // Dm7
-      { bassMidi: 43, chordMidi: [59, 65, 69] }, // G13
+      { bassMidi: 50, chordMidi: [60, 65, 69] }, // Dm7
+      { bassMidi: 55, chordMidi: [59, 65, 67] }, // G7
+      { bassMidi: 50, chordMidi: [60, 65, 69] }, // Dm7
+      { bassMidi: 55, chordMidi: [59, 65, 69] }, // G13
     ],
     bassType: 'triangle',
     padType: 'triangle',
-    bassFilterHz: 850,
-    padFilterHz: 1600,
-    bassLevel: 0.35,
-    padLevel: 0.13,
+    bassFilterHz: 1450,
+    padFilterHz: 2400,
+    bassLevel: 0.56,
+    padLevel: 0.39,
     groove: 'funk',
   },
   // Clean unobtrusive practice harmonic vamp: Am - F - G - Em
   Teknik: {
     progression: [
-      { bassMidi: 45, chordMidi: [60, 64, 69] }, // Am
-      { bassMidi: 41, chordMidi: [60, 65, 69] }, // F
-      { bassMidi: 43, chordMidi: [59, 62, 67] }, // G
-      { bassMidi: 40, chordMidi: [59, 64, 67] }, // Em
+      { bassMidi: 57, chordMidi: [60, 64, 69] }, // Am
+      { bassMidi: 53, chordMidi: [60, 65, 69] }, // F
+      { bassMidi: 55, chordMidi: [59, 62, 67] }, // G
+      { bassMidi: 52, chordMidi: [59, 64, 67] }, // Em
     ],
     bassType: 'sine',
     padType: 'sine',
-    bassFilterHz: 460,
-    padFilterHz: 950,
-    bassLevel: 0.28,
-    padLevel: 0.11,
+    bassFilterHz: 1000,
+    padFilterHz: 1800,
+    bassLevel: 0.50,
+    padLevel: 0.34,
     groove: 'teknik',
   },
   // Contemporary smooth vamp: Fmaj7 - G6 - Am7 - Em7
   'İçe Aktarılan': {
     progression: [
-      { bassMidi: 41, chordMidi: [60, 64, 69] }, // Fmaj7
-      { bassMidi: 43, chordMidi: [59, 64, 67] }, // G6
-      { bassMidi: 45, chordMidi: [60, 64, 67] }, // Am7
-      { bassMidi: 40, chordMidi: [59, 62, 67] }, // Em7
+      { bassMidi: 53, chordMidi: [60, 64, 69] }, // Fmaj7
+      { bassMidi: 55, chordMidi: [59, 64, 67] }, // G6
+      { bassMidi: 57, chordMidi: [60, 64, 67] }, // Am7
+      { bassMidi: 52, chordMidi: [59, 62, 67] }, // Em7
     ],
     bassType: 'triangle',
     padType: 'sine',
-    bassFilterHz: 560,
-    padFilterHz: 1200,
-    bassLevel: 0.31,
-    padLevel: 0.13,
+    bassFilterHz: 1200,
+    padFilterHz: 2100,
+    bassLevel: 0.52,
+    padLevel: 0.36,
     groove: 'imported',
   },
 };

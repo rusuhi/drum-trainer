@@ -129,7 +129,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
         <div className="flex items-center justify-between pb-2.5 border-b border-indigo-500/20 shrink-0">
           <div>
             <h2 className="text-sm font-black tracking-wide text-white">
-              CSD15 Drum Trainer
+              Drum Trainer
             </h2>
             <p className="text-[11px] text-cyan-300/80">
               Profil, E-Drum &amp; Stüdyo Ayarları

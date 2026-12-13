@@ -1175,6 +1175,8 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     const drawer = screen.getByTestId('side-drawer');
     expect(drawer).toBeInTheDocument();
     expect(drawer).toHaveAttribute('role', 'dialog');
+    expect(within(drawer).getByText('Drum Trainer')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/CSD15/i)).toBeNull();
     expect(drawer.querySelectorAll('input[type="range"]')).toHaveLength(0);
     expect(screen.getByTestId('drawer-completed-count')).toHaveTextContent(
       '0 / 27',
