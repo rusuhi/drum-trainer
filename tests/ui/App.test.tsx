@@ -1427,4 +1427,128 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(screen.getByTestId('staff-canvas')).toBeInTheDocument();
     expect(screen.queryByTestId('grid-canvas')).not.toBeInTheDocument();
   });
+
+  it('renders Şarkılar tab with all 6 built-in full-band song cards, Turkish instrument pills, play CTA, and preserves 0 / 27 course count', () => {
+    const songStats: PracticeStats = {
+      score: 1840,
+      combo: 0,
+      maxCombo: 24,
+      accuracy: 96,
+      counts: { perfect: 20, good: 4, early: 0, late: 0, miss: 0 },
+      extraHits: 0,
+      perPad: {
+        hihat: { hit: 12, total: 12, deltaSumMs: 0, deltaCount: 12 },
+        hihat_pedal: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        crash: { hit: 2, total: 2, deltaSumMs: 0, deltaCount: 2 },
+        snare: { hit: 5, total: 5, deltaSumMs: 0, deltaCount: 5 },
+        tom1: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        kick: { hit: 5, total: 5, deltaSumMs: 0, deltaCount: 5 },
+        tom2: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        tom3: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+        ride: { hit: 0, total: 0, deltaSumMs: 0, deltaCount: 0 },
+      },
+      timingDeltasMs: [0],
+      meanDeltaMs: 0,
+    };
+    saveLessonRecord(songStats, 'song-02-neon-horizon');
+
+    render(<App />);
+
+    // Verify all 4 HomeScreen tabs exist with Şarkılar right after Kurslar
+    const nav = screen.getByRole('navigation', { name: 'Ana Ekran Sekmeleri' });
+    const tabButtons = within(nav).getAllByRole('button');
+    expect(tabButtons.map((b) => b.getAttribute('data-testid'))).toEqual([
+      'home-tab-courses',
+      'home-tab-songs',
+      'home-tab-custom',
+      'home-tab-analytics',
+    ]);
+
+    // Click Şarkılar tab -> renders home-songs-view with 6 song cards
+    fireEvent.click(screen.getByTestId('home-tab-songs'));
+    const songsView = screen.getByTestId('home-songs-view');
+    expect(songsView).toBeInTheDocument();
+    expect(
+      within(songsView).getByText(
+        'Gerçek enstrüman eşlikli tam grup şarkıları — çevrimdışı çalışır',
+      ),
+    ).toBeInTheDocument();
+
+    const expectedSongs = [
+      {
+        id: 'song-01-garage-drive',
+        title: 'Garage Drive',
+        genre: 'Rock',
+        pills: ['Bas', 'Rock Gitar'],
+      },
+      {
+        id: 'song-02-neon-horizon',
+        title: 'Neon Horizon',
+        genre: 'Pop',
+        pills: ['Bas', 'Clean Gitar', 'Rhodes'],
+      },
+      {
+        id: 'song-03-pocket-strut',
+        title: 'Pocket Strut',
+        genre: 'Funk',
+        pills: ['Bas', 'Clean Gitar', 'Rhodes'],
+      },
+      {
+        id: 'song-04-midnight-shuffle',
+        title: 'Midnight Shuffle',
+        genre: 'Blues',
+        pills: ['Bas', 'Rock Gitar', 'Rhodes'],
+      },
+      {
+        id: 'song-05-rainy-rooftop',
+        title: 'Rainy Rooftop',
+        genre: 'Ballad',
+        pills: ['Bas', 'Rhodes', 'Clean Gitar'],
+      },
+      {
+        id: 'song-06-blue-note-swing',
+        title: 'Blue Note Swing',
+        genre: 'Jazz',
+        pills: ['Bas', 'Rhodes'],
+      },
+    ];
+
+    for (const song of expectedSongs) {
+      const card = within(songsView).getByTestId(`song-card-${song.id}`);
+      expect(card).toBeInTheDocument();
+      expect(within(card).getByText(song.title)).toBeInTheDocument();
+      expect(within(card).getByText(song.genre)).toBeInTheDocument();
+      for (const pill of song.pills) {
+        expect(within(card).getByText(pill)).toBeInTheDocument();
+      }
+      expect(within(card).getByTestId(`song-play-btn-${song.id}`)).toHaveTextContent(
+        'Çal →',
+      );
+    }
+
+    // Saved completion record badge renders on completed song
+    expect(
+      within(songsView).getByTestId('song-record-song-02-neon-horizon'),
+    ).toHaveTextContent('%96');
+
+    // SideDrawer course progress count stays 0 / 27 (songs do NOT inflate course count)
+    fireEvent.click(screen.getByTestId('home-menu-btn'));
+    expect(screen.getByTestId('drawer-completed-count')).toHaveTextContent(
+      '0 / 27',
+    );
+    fireEvent.click(screen.getByTestId('drawer-close-btn'));
+
+    // Clicking Çal → on song-01-garage-drive enters practice stage with Garage Drive
+    fireEvent.click(screen.getByTestId('song-play-btn-song-01-garage-drive'));
+    expect(screen.queryByTestId('home-screen')).not.toBeInTheDocument();
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'Garage Drive',
+    );
+
+    // Next lesson navigation works smoothly between songs
+    fireEvent.click(screen.getByTestId('next-lesson-btn'));
+    expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+      'Neon Horizon',
+    );
+  });
 });

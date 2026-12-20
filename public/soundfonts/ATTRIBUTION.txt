@@ -1,0 +1,14 @@
+Offline SoundFont Audio Samples Attribution
+==========================================
+
+The JSON audio sample banks in this directory (`bass.json`, `guitar_rock.json`,
+`guitar_clean.json`, `epiano.json`) are derived from trimmed MP3 SoundFont samples
+from the FatBoy SoundFont packaged in `gleitz/midi-js-soundfonts`:
+
+- Source repository: https://github.com/gleitz/midi-js-soundfonts (gh-pages / FatBoy)
+- Instruments included:
+  - `bass.json`: electric_bass_finger (MIDI 28..64, 3-semitone intervals)
+  - `guitar_rock.json`: overdriven_guitar (MIDI 40..76, 3-semitone intervals)
+  - `guitar_clean.json`: electric_guitar_clean (MIDI 40..79, 3-semitone intervals)
+  - `epiano.json`: electric_piano_1 (MIDI 45..84, 3-semitone intervals)
+- Credit: FatBoy SoundFont (CC-BY / open-source distribution via gleitz/midi-js-soundfonts).

@@ -1,4 +1,10 @@
-import type { DrumVoice, Lesson, LessonNote } from '../types/drum';
+import type {
+  BackingInstrumentId,
+  BackingNoteEvent,
+  DrumVoice,
+  Lesson,
+  LessonNote,
+} from '../types/drum';
 
 export class SmfParseError extends Error {
   constructor(message: string) {
@@ -119,6 +125,27 @@ interface RawDrumTickEvent {
   velocity: number;
 }
 
+interface RawBackingTickEvent {
+  startTicks: number;
+  endTicks: number;
+  midi: number;
+  instrument: BackingInstrumentId;
+  velocity: number;
+}
+
+interface ActiveMelodicNote {
+  startTicks: number;
+  velocity: number;
+  instrument: BackingInstrumentId;
+}
+
+function mapGmProgramToInstrument(program: number): BackingInstrumentId {
+  if (program >= 32 && program <= 39) return 'bass';
+  if (program >= 29 && program <= 31) return 'guitar_rock';
+  if (program >= 24 && program <= 28) return 'guitar_clean';
+  return 'epiano';
+}
+
 function cleanLessonTitle(fileName: string): string {
   const base = fileName.replace(/^.*[\\/]/, '').replace(/\.(mid|midi)$/i, '').trim();
   return base.length > 0 ? base : 'İçe Aktarılan MIDI Dersi';
@@ -173,6 +200,8 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
   let beatUnit = 4;
   let hasTimeSig = false;
   const rawEvents: RawDrumTickEvent[] = [];
+  const rawBackingEvents: RawBackingTickEvent[] = [];
+  const channelPrograms: Record<number, number> = {};
 
   for (let trackIndex = 0; trackIndex < numTracks; trackIndex += 1) {
     if (reader.pos >= reader.length) break;
@@ -191,6 +220,7 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
 
     let absTicks = 0;
     let runningStatus = 0;
+    const activeMelodicNotes = new Map<string, ActiveMelodicNote>();
 
     while (reader.pos < chunkEnd) {
       const deltaTicks = reader.readVlq(chunkEnd);
@@ -255,18 +285,54 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
       const channel = status & 0x0f;
 
       if (eventType === 0xc0 || eventType === 0xd0) {
+        if (eventType === 0xc0) {
+          channelPrograms[channel] = data1;
+        }
         continue;
       }
 
       const data2 = reader.readUint8();
 
-      if (eventType === 0x90 && channel === 9 && data2 > 0) {
-        const voice = GM_DRUM_NOTE_TO_VOICE[data1];
-        if (voice) {
-          rawEvents.push({
-            absTicks,
-            voice,
-            velocity: data2,
+      if (channel === 9) {
+        if (eventType === 0x90 && data2 > 0) {
+          const voice = GM_DRUM_NOTE_TO_VOICE[data1];
+          if (voice) {
+            rawEvents.push({
+              absTicks,
+              voice,
+              velocity: data2,
+            });
+          }
+        }
+      } else if (eventType === 0x90 && data2 > 0) {
+        const key = `${channel}:${data1}`;
+        const existing = activeMelodicNotes.get(key);
+        if (existing) {
+          rawBackingEvents.push({
+            startTicks: existing.startTicks,
+            endTicks: absTicks,
+            midi: data1,
+            instrument: existing.instrument,
+            velocity: existing.velocity,
+          });
+        }
+        const program = channelPrograms[channel] ?? 0;
+        activeMelodicNotes.set(key, {
+          startTicks: absTicks,
+          velocity: data2,
+          instrument: mapGmProgramToInstrument(program),
+        });
+      } else if (eventType === 0x80 || (eventType === 0x90 && data2 === 0)) {
+        const key = `${channel}:${data1}`;
+        const existing = activeMelodicNotes.get(key);
+        if (existing) {
+          activeMelodicNotes.delete(key);
+          rawBackingEvents.push({
+            startTicks: existing.startTicks,
+            endTicks: absTicks,
+            midi: data1,
+            instrument: existing.instrument,
+            velocity: existing.velocity,
           });
         }
       }
@@ -298,6 +364,29 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
     };
   });
 
+  const backingEvents: BackingNoteEvent[] = rawBackingEvents
+    .map((ev) => {
+      const beat =
+        Math.round((ev.startTicks / ticksPerQuarterNote) * beatScale * 1000) / 1000;
+      const rawDurationBeats =
+        ((ev.endTicks - ev.startTicks) / ticksPerQuarterNote) * beatScale;
+      const durationBeats =
+        Math.round(Math.max(0.15, Math.min(4.0, rawDurationBeats)) * 1000) / 1000;
+      return {
+        beat,
+        durationBeats,
+        midi: ev.midi,
+        instrument: ev.instrument,
+        velocity: ev.velocity,
+      };
+    })
+    .sort((a, b) => a.beat - b.beat)
+    .slice(0, 2000)
+    .map((ev, index) => ({
+      id: `smf-b-${index + 1}`,
+      ...ev,
+    }));
+
   const totalMeasures = Math.max(
     1,
     Math.ceil((maxBeat + 0.001) / beatsPerMeasure),
@@ -305,11 +394,15 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
   const quarterBpm = bpm ?? 120;
   const scaledBpm = Math.max(1, Math.round(quarterBpm * beatScale));
   const title = cleanLessonTitle(fileName);
+  const description =
+    backingEvents.length > 0
+      ? `MIDI dosyasından içe aktarıldı (${notes.length} nota, ${backingEvents.length} eşlik notası, ${beatsPerMeasure}/${beatUnit}).`
+      : `MIDI dosyasından içe aktarıldı (${notes.length} nota, ${beatsPerMeasure}/${beatUnit}).`;
 
   return {
     id: makeImportedId(title),
     title,
-    description: `MIDI dosyasından içe aktarıldı (${notes.length} nota, ${beatsPerMeasure}/${beatUnit}).`,
+    description,
     category: 'İçe Aktarılan',
     difficulty: 2,
     bpm: scaledBpm,
@@ -317,6 +410,7 @@ export function parseSmfToLesson(buffer: ArrayBuffer, fileName: string): Lesson 
     beatUnit,
     totalMeasures,
     notes,
+    ...(backingEvents.length > 0 ? { backingEvents } : {}),
     isImported: true,
   };
 }

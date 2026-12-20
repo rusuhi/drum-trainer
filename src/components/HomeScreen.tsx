@@ -26,6 +26,7 @@ import {
 import { BUILT_IN_LESSONS } from '../lessons/builtInLessons';
 import { PAD_META } from '../midi/midiMapper';
 import type {
+  BackingInstrumentId,
   KitPadId,
   Lesson,
   LessonRecord,
@@ -34,7 +35,7 @@ import type {
 } from '../types/drum';
 import { getCompactConnection } from './MinimalTopBar';
 
-export type HomeTab = 'courses' | 'custom' | 'analytics';
+export type HomeTab = 'courses' | 'songs' | 'custom' | 'analytics';
 
 export interface HomeScreenProps {
   lessons: Lesson[];
@@ -158,8 +159,51 @@ const ALL_PADS: KitPadId[] = [
   'ride',
 ];
 
+const BACKING_INSTRUMENT_LABELS: Record<BackingInstrumentId, string> = {
+  bass: 'Bas',
+  guitar_rock: 'Rock Gitar',
+  guitar_clean: 'Clean Gitar',
+  epiano: 'Rhodes',
+};
+
+const DIFFICULTY_META: Record<
+  Lesson['difficulty'],
+  { label: string; stars: string; badgeClass: string }
+> = {
+  1: {
+    label: 'Kolay',
+    stars: '★☆☆',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
+  },
+  2: {
+    label: 'Orta',
+    stars: '★★☆',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+  },
+  3: {
+    label: 'İleri',
+    stars: '★★★',
+    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
+  },
+};
+
+function getSongInstruments(lesson: Lesson): BackingInstrumentId[] {
+  if (!lesson.backingEvents || lesson.backingEvents.length === 0) {
+    return [];
+  }
+  const seen = new Set<BackingInstrumentId>();
+  const instruments: BackingInstrumentId[] = [];
+  for (const ev of lesson.backingEvents) {
+    if (!seen.has(ev.instrument)) {
+      seen.add(ev.instrument);
+      instruments.push(ev.instrument);
+    }
+  }
+  return instruments;
+}
+
 function buildCourseUnits(lessons: Lesson[]) {
-  const builtInPool = lessons.filter((l) => !l.isImported);
+  const builtInPool = lessons.filter((l) => !l.isImported && !l.isSong);
   const source = builtInPool.length > 0 ? builtInPool : BUILT_IN_LESSONS;
   return UNIT_DEFINITIONS.map((def) => {
     const unitLessons = def.lessonPrefixes
@@ -256,8 +300,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   }, [activeTab]);
 
   const conn = getCompactConnection(bleStatus, usbStatus);
+  const songs = useMemo(
+    () => lessons.filter((l) => Boolean(l.isSong)),
+    [lessons],
+  );
   const customLessons = useMemo(
-    () => lessons.filter((l) => Boolean(l.isImported)),
+    () => lessons.filter((l) => Boolean(l.isImported) && !l.isSong),
     [lessons],
   );
 
@@ -265,9 +313,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     0,
     Math.round(analytics.totalPracticeSeconds / 60),
   );
+  const builtInCourseLessons = useMemo(
+    () => BUILT_IN_LESSONS.filter((l) => !l.isImported && !l.isSong),
+    [],
+  );
   const completedBuiltInCount = useMemo(
-    () => BUILT_IN_LESSONS.filter((l) => Boolean(records[l.id])).length,
-    [records],
+    () => builtInCourseLessons.filter((l) => Boolean(records[l.id])).length,
+    [builtInCourseLessons, records],
   );
 
   const sortedPads = useMemo(() => {
@@ -363,6 +415,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const tabs: Array<{ id: HomeTab; label: string; testId: string }> = [
     { id: 'courses', label: 'Kurslar', testId: 'home-tab-courses' },
+    { id: 'songs', label: 'Şarkılar', testId: 'home-tab-songs' },
     { id: 'custom', label: 'Özel & MIDI', testId: 'home-tab-custom' },
     { id: 'analytics', label: 'Gelişim', testId: 'home-tab-analytics' },
   ];
@@ -638,6 +691,112 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       )}
 
+      {activeTab === 'songs' && (
+        <div
+          data-testid="home-songs-view"
+          className="flex-1 min-h-0 overflow-y-auto studio-scroll pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+        >
+          <div className="max-w-5xl mx-auto">
+            <div className="px-3 pt-3 pb-0.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] sm:text-xs font-semibold text-cyan-200/90 flex items-center gap-1.5">
+                <Music className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>
+                  Gerçek enstrüman eşlikli tam grup şarkıları — çevrimdışı çalışır
+                </span>
+              </p>
+              <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                {songs.length} Şarkı
+              </span>
+            </div>
+
+            {songs.length === 0 ? (
+              <div className="m-3 py-10 px-4 text-center rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/40 text-slate-400 text-xs">
+                Henüz şarkı bulunamadı.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3">
+                {songs.map((song) => {
+                  const rec = records[song.id];
+                  const diff = DIFFICULTY_META[song.difficulty];
+                  const instruments = getSongInstruments(song);
+
+                  return (
+                    <article
+                      key={song.id}
+                      data-testid={`song-card-${song.id}`}
+                      className="p-3 rounded-2xl bg-gradient-to-br from-slate-900/90 via-indigo-950/35 to-slate-950/90 border border-indigo-400/25 hover:border-cyan-400/50 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex flex-col justify-between gap-2.5 transition"
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/45 text-indigo-200 text-[10px] font-extrabold uppercase tracking-wider">
+                              {song.genre ?? song.category}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${diff.badgeClass}`}
+                            >
+                              {diff.stars} {diff.label}
+                            </span>
+                          </div>
+
+                          {rec && (
+                            <span
+                              data-testid={`song-record-${song.id}`}
+                              className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 text-[10px] font-extrabold tabular-nums"
+                            >
+                              %{rec.bestAccuracy} • {rec.bestScore}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-sm font-black text-white truncate">
+                          {song.title}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug">
+                          {song.description}
+                        </p>
+
+                        {instruments.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            {instruments.map((inst) => (
+                              <span
+                                key={inst}
+                                className="px-1.5 py-0.5 rounded-md bg-slate-800/90 border border-slate-700/80 text-slate-200 text-[10px] font-semibold"
+                              >
+                                {BACKING_INSTRUMENT_LABELS[inst]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 text-slate-300 font-semibold tabular-nums">
+                          <span>{song.bpm} BPM</span>
+                          <span aria-hidden="true" className="text-slate-600">
+                            •
+                          </span>
+                          <span>{song.totalMeasures} ölçü</span>
+                        </span>
+
+                        <button
+                          type="button"
+                          data-testid={`song-play-btn-${song.id}`}
+                          onClick={() => onSelectLesson(song.id)}
+                          className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-black flex items-center gap-1 shadow-[0_0_14px_rgba(34,211,238,0.35)] transition cursor-pointer shrink-0"
+                        >
+                          <span>Çal →</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {activeTab === 'custom' && (
         <div
           data-testid="home-custom-panel"
@@ -814,7 +973,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     data-testid="home-analytics-completed"
                     className="text-base font-black text-white tabular-nums leading-tight"
                   >
-                    {completedBuiltInCount} / {BUILT_IN_LESSONS.length}
+                    {completedBuiltInCount} / {builtInCourseLessons.length}
                   </div>
                   <div className="text-[10px] text-slate-400">Tamamlanan Ders</div>
                 </div>

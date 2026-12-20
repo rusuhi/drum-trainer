@@ -3,9 +3,11 @@ import {
   createBackingTrackSynth,
   type BackingTrackSynth,
 } from '../audio/backingTrackSynth';
+import { createRealBandSynth, type RealBandSynth } from '../audio/realBandSynth';
 import { createDrumSynth, type DrumSynth } from '../audio/drumSynth';
 import { createPracticeEngine, type PracticeEngine } from '../engine/practiceEngine';
 import { BUILT_IN_LESSONS } from '../lessons/builtInLessons';
+import { BUILT_IN_SONGS } from '../lessons/builtInSongs';
 import { parseSmfToLesson } from '../lessons/smfParser';
 import { createPlatformBleMidiAdapter } from '../midi/capacitorBleMidiAdapter';
 import { MidiRouter, VOICE_TO_PAD } from '../midi/midiMapper';
@@ -313,7 +315,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     loadImportedLessons(),
   );
   const lessons = useMemo<Lesson[]>(
-    () => [...BUILT_IN_LESSONS, ...importedLessons],
+    () => [...BUILT_IN_LESSONS, ...BUILT_IN_SONGS, ...importedLessons],
     [importedLessons],
   );
   const lessonsRef = useRef<Lesson[]>(lessons);
@@ -403,7 +405,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     synthRef.current = createDrumSynth();
     synthRef.current.setVolume(initialPrefs.volume);
   }
-  const backingSynthRef = useRef<BackingTrackSynth | null>(null);
+  const backingSynthRef = useRef<RealBandSynth | BackingTrackSynth | null>(null);
 
   const routerRef = useRef<MidiRouter | null>(null);
   if (!routerRef.current) {
@@ -516,6 +518,12 @@ export function useDrumTrainer(): UseDrumTrainerResult {
           tempoScale: prefsRef.current.tempoScale,
         });
       },
+      onBackingEvent: (ev) => {
+        const b = backingSynthRef.current;
+        if (b && 'playNoteEvent' in b) {
+          b.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
+        }
+      },
       onDemoTrigger: (note: LessonNote) => {
         const vel = note.velocity ?? 100;
         synthRef.current?.playVoice(note.voice, vel);
@@ -549,9 +557,15 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   }, []);
 
   useEffect(() => {
-    const backing = createBackingTrackSynth(
+    const backing = createRealBandSynth(
       () => synthRef.current!.getAudioContext(),
-      { ownsContext: false },
+      {
+        ownsContext: false,
+        fallbackSynth: createBackingTrackSynth(
+          () => synthRef.current!.getAudioContext(),
+          { ownsContext: false },
+        ),
+      },
     );
     backing.setEnabled(prefsRef.current.backingTrackEnabled);
     backing.setVolume(prefsRef.current.backingTrackVolume);
@@ -560,6 +574,9 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       void synthRef.current?.resume();
       if (prefsRef.current.backingTrackEnabled) {
         void backing.resume();
+      }
+      if ('preload' in backing) {
+        void backing.preload().catch(() => {});
       }
     };
     window.addEventListener('pointerdown', unlockBackingAudio, {
@@ -1545,13 +1562,31 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       if (enabled && backing) {
         backing.setEnabled(true);
         void backing.resume();
-        backing.scheduleBeat({
-          category: activeLessonRef.current.category,
-          measureIndex: 0,
-          beatInMeasure: 0,
-          bpm: activeLessonRef.current.bpm,
-          tempoScale: prefsRef.current.tempoScale,
-        });
+        if ('preload' in backing) {
+          void backing.preload().catch(() => {});
+        }
+        const lesson = activeLessonRef.current;
+        if (
+          lesson.backingEvents &&
+          lesson.backingEvents.length > 0 &&
+          'playNoteEvent' in backing
+        ) {
+          const firstBeat = lesson.backingEvents[0].beat;
+          const previewEvents = lesson.backingEvents.filter(
+            (ev) => Math.abs(ev.beat - firstBeat) < 0.01,
+          );
+          for (const ev of previewEvents) {
+            backing.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
+          }
+        } else {
+          backing.scheduleBeat({
+            category: lesson.category,
+            measureIndex: 0,
+            beatInMeasure: 0,
+            bpm: lesson.bpm,
+            tempoScale: prefsRef.current.tempoScale,
+          });
+        }
       } else {
         backing?.setEnabled(enabled);
         if (!enabled) {

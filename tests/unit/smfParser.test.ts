@@ -135,4 +135,51 @@ describe('smfParser', () => {
       parseSmfToLesson(makeSmfBuffer(0, 480, [corruptTempoTrack]), 'CorruptTempo.mid'),
     ).toThrowError(SmfParseError);
   });
+
+  it('extracts non-drum channel backingEvents with GM Program Change instrument mapping alongside Channel 10 drums', () => {
+    // Format 1, 240 TPQN
+    // Ch 0: program 33 (Finger Bass -> 'bass'), note 40 (E2) beats 0..1
+    // Ch 1: program 30 (Distortion Guitar -> 'guitar_rock'), note 52 (E3) beats 0..2
+    // Ch 2: program 27 (Clean Guitar -> 'guitar_clean'), note 64 (E4) beats 1..1.5
+    // Ch 3: program 4 (EPiano 1 -> 'epiano'), note 67 (G4) beats 2..2.1 (clamped >= 0.15)
+    // Ch 9: drums kick @ 0, snare @ 1
+    const bassTrack = [
+      0x00, 0xc0, 33,
+      0x00, 0x90, 40, 110,
+      0x81, 0x70, 0x80, 40, 0, // +240 ticks (beat 1)
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+    const guitarTrack = [
+      0x00, 0xc1, 30,
+      0x00, 0x91, 52, 95,
+      0x00, 0xc2, 27,
+      0x81, 0x70, 0x92, 64, 88, // beat 1
+      0x78, 0x92, 64, 0, // +120 ticks (dur 0.5, beat 1.5)
+      0x78, 0x81, 52, 0, // +120 ticks (beat 2)
+      0x00, 0xc3, 4,
+      0x00, 0x93, 67, 84, // beat 2
+      0x18, 0x83, 67, 0, // +24 ticks (0.1 beats -> clamped to 0.15)
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+    const drumTrack = [
+      0x00, 0x99, 36, 112,
+      0x81, 0x70, 0x99, 38, 108,
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+
+    const lesson = parseSmfToLesson(
+      makeSmfBuffer(1, 240, [bassTrack, guitarTrack, drumTrack]),
+      'FullBand.mid',
+    );
+
+    expect(lesson.notes).toHaveLength(2);
+    expect(lesson.backingEvents).toHaveLength(4);
+    expect(lesson.description).toContain('eşlik notası');
+    expect(lesson.backingEvents?.map((e) => [e.id, e.instrument, e.midi, e.beat, e.durationBeats])).toEqual([
+      ['smf-b-1', 'bass', 40, 0, 1],
+      ['smf-b-2', 'guitar_rock', 52, 0, 2],
+      ['smf-b-3', 'guitar_clean', 64, 1, 0.5],
+      ['smf-b-4', 'epiano', 67, 2, 0.15],
+    ]);
+  });
 });

@@ -128,10 +128,11 @@ describe('useDrumTrainer', () => {
     vi.restoreAllMocks();
   });
 
-  it('initializes with 27 built-in lessons, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
+  it('initializes with 27 built-in lessons and 6 built-in songs, triggers virtual pad glows, and chokes open hi-hat on pedal', () => {
     const { result, unmount } = renderHook(() => useDrumTrainer());
 
-    expect(result.current.lessons).toHaveLength(27);
+    expect(result.current.lessons).toHaveLength(33);
+    expect(result.current.lessons.filter((l) => l.isSong)).toHaveLength(6);
     expect(result.current.activeLesson.id).toBe('lesson-01-snare-ikilik');
 
     // Open Hi-Hat sets isOpenHiHat=true on hihat pad
@@ -928,7 +929,7 @@ describe('useDrumTrainer', () => {
       result.current.createCustomLesson(customLesson);
     });
 
-    expect(result.current.lessons).toHaveLength(28);
+    expect(result.current.lessons).toHaveLength(34);
     expect(result.current.activeLesson.id).toBe('custom-seq-1');
     expect(result.current.activeLesson.isImported).toBe(true);
 

@@ -108,6 +108,17 @@ export interface MidiMappingConfig {
   relaxedHiHatScoring: boolean; // varsayılan: false
 }
 
+export type BackingInstrumentId = 'bass' | 'guitar_clean' | 'guitar_rock' | 'epiano';
+
+export interface BackingNoteEvent {
+  id: string;
+  beat: number;
+  durationBeats: number;
+  midi: number;
+  instrument: BackingInstrumentId;
+  velocity?: number;
+}
+
 export interface LessonNote {
   id: string;
   beat: number; // 0 tabanlı vuruş
@@ -129,6 +140,9 @@ export interface Lesson {
   beatUnit: number;
   totalMeasures: number;
   notes: LessonNote[];
+  backingEvents?: BackingNoteEvent[];
+  isSong?: boolean;
+  genre?: string;
   isImported?: boolean;
 }
 

@@ -86,9 +86,14 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
+  const builtInCourseLessons = useMemo(
+    () => BUILT_IN_LESSONS.filter((l) => !l.isImported && !l.isSong),
+    [],
+  );
+
   const completedBuiltInCount = useMemo(
-    () => BUILT_IN_LESSONS.filter((l) => Boolean(records[l.id])).length,
-    [records],
+    () => builtInCourseLessons.filter((l) => Boolean(records[l.id])).length,
+    [builtInCourseLessons, records],
   );
 
   if (!open) return null;
@@ -170,7 +175,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({
                 data-testid="drawer-completed-count"
                 className="text-xs font-black text-white tabular-nums"
               >
-                {completedBuiltInCount} / {BUILT_IN_LESSONS.length}
+                {completedBuiltInCount} / {builtInCourseLessons.length}
               </div>
               <div className="text-[9px] text-slate-400">Ders</div>
             </div>

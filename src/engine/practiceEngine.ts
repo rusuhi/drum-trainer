@@ -1,5 +1,6 @@
 import { VOICE_TO_PAD } from '../midi/midiMapper';
 import type {
+  BackingNoteEvent,
   DrumHitEvent,
   DrumVoice,
   DynamicFeedback,
@@ -24,6 +25,7 @@ export interface PracticeEngineOptions {
   onMetronomeBeat?: (beatIndex: number, isAccent: boolean) => void;
   onDemoTrigger?: (note: LessonNote) => void;
   onBackingBeat?: (measureIndex: number, beatInMeasure: number) => void;
+  onBackingEvent?: (event: BackingNoteEvent) => void;
 }
 
 export interface PracticeEngine {
@@ -165,6 +167,9 @@ export function createPracticeEngine(
   const sortedNotes: LessonNote[] = [...lesson.notes].sort(
     (a, b) => a.beat - b.beat,
   );
+  const sortedBackingEvents: BackingNoteEvent[] = [
+    ...(lesson.backingEvents ?? []),
+  ].sort((a, b) => a.beat - b.beat);
   const beatsPerMeasure = Math.max(1, lesson.beatsPerMeasure || 4);
   const totalMeasures = Math.max(1, lesson.totalMeasures || 1);
   const totalBeats = totalMeasures * beatsPerMeasure;
@@ -206,6 +211,7 @@ export function createPracticeEngine(
   let waitingPadIds: KitPadId[] = [];
   let judgedNoteGrades: Record<string, TimingGrade> = {};
   let demoTriggeredIds = new Set<string>();
+  let triggeredBackingIds = new Set<string>();
   let lastEvaluation: HitEvaluation | null = null;
   let lastCoachTip: string | null = null;
   let stats: PracticeStats = createEmptyStats();
@@ -232,6 +238,7 @@ export function createPracticeEngine(
     waitingPadIds = [];
     judgedNoteGrades = {};
     demoTriggeredIds = new Set<string>();
+    triggeredBackingIds = new Set<string>();
     lastEvaluation = null;
     lastCoachTip = null;
     stats = createEmptyStats(keepDemo ? 0 : 100);
@@ -314,6 +321,10 @@ export function createPracticeEngine(
     return evaluation;
   };
 
+  const isMeasureGapSilenced = (measureIndex: number): boolean =>
+    (gapClickMode === '3+1' && measureIndex % 4 === 3) ||
+    (gapClickMode === '2+2' && measureIndex % 4 >= 2);
+
   const fireMetronomeThrough = (
     fromExclusiveBeat: number,
     toInclusiveBeat: number,
@@ -333,17 +344,34 @@ export function createPracticeEngine(
         if (b < maxBeat) {
           const measureIndex = Math.floor(b / beatsPerMeasure);
           const beatInMeasure = b % beatsPerMeasure;
-          const isGapSilenced =
-            (gapClickMode === '3+1' && measureIndex % 4 === 3) ||
-            (gapClickMode === '2+2' && measureIndex % 4 >= 2);
-          if (!isGapSilenced) {
+          if (!isMeasureGapSilenced(measureIndex)) {
             if (metronomeEnabled) {
               options?.onMetronomeBeat?.(b, beatInMeasure === 0);
             }
-            options?.onBackingBeat?.(measureIndex, beatInMeasure);
+            if (sortedBackingEvents.length === 0) {
+              options?.onBackingBeat?.(measureIndex, beatInMeasure);
+            }
           }
           lastMetronomeBeat = b;
         }
+      }
+    }
+  };
+
+  const triggerBackingEventsUpTo = (
+    beatLimit: number,
+    minBeat: number,
+    maxBeat: number,
+  ) => {
+    if (sortedBackingEvents.length === 0) return;
+    for (const ev of sortedBackingEvents) {
+      if (ev.beat < minBeat) continue;
+      if (ev.beat >= maxBeat || ev.beat > beatLimit) break;
+      if (triggeredBackingIds.has(ev.id)) continue;
+      triggeredBackingIds.add(ev.id);
+      const measureIndex = Math.floor(ev.beat / beatsPerMeasure);
+      if (!isMeasureGapSilenced(measureIndex)) {
+        options?.onBackingEvent?.(ev);
       }
     }
   };
@@ -633,6 +661,7 @@ export function createPracticeEngine(
         if (group.length > 0 && nextBeat >= group[0].beat) {
           const groupBeat = group[0].beat;
           fireMetronomeThrough(minBeat, groupBeat, false);
+          triggerBackingEventsUpTo(groupBeat, minBeat, maxBeat);
           currentBeat = groupBeat;
           anchorBeat = groupBeat;
           anchorTimeMs = nowMs;
@@ -647,6 +676,7 @@ export function createPracticeEngine(
       // Handle A-B loop wrap or song completion
       if (loopRange.enabled && nextBeat >= maxBeat) {
         fireMetronomeThrough(minBeat, maxBeat - 0.0001, false);
+        triggerBackingEventsUpTo(maxBeat - 0.0001, minBeat, maxBeat);
         triggerDemoNotesUpTo(maxBeat - 0.0001, minBeat);
         markMissedNotes(maxBeat, minBeat, maxBeat);
 
@@ -661,6 +691,11 @@ export function createPracticeEngine(
             demoTriggeredIds.delete(note.id);
           }
         }
+        for (const ev of sortedBackingEvents) {
+          if (ev.beat >= minBeat && ev.beat < maxBeat) {
+            triggeredBackingIds.delete(ev.id);
+          }
+        }
         waitingNoteIds = [];
         waitingPadIds = [];
 
@@ -670,12 +705,14 @@ export function createPracticeEngine(
         lastMetronomeBeat = Math.floor(minBeat) - 1;
 
         fireMetronomeThrough(minBeat, wrappedBeat, false);
+        triggerBackingEventsUpTo(wrappedBeat, minBeat, maxBeat);
         triggerDemoNotesUpTo(wrappedBeat, minBeat);
         return getSnapshot();
       }
 
       if (!loopRange.enabled && nextBeat >= totalBeats) {
         fireMetronomeThrough(0, totalBeats - 0.0001, false);
+        triggerBackingEventsUpTo(totalBeats - 0.0001, 0, totalBeats);
         triggerDemoNotesUpTo(totalBeats - 0.0001, 0);
         markMissedNotes(totalBeats, 0, totalBeats);
         currentBeat = totalBeats;
@@ -690,6 +727,7 @@ export function createPracticeEngine(
 
       // Normal playing progression
       fireMetronomeThrough(minBeat, nextBeat, false);
+      triggerBackingEventsUpTo(nextBeat, minBeat, maxBeat);
       triggerDemoNotesUpTo(nextBeat, minBeat);
       markMissedNotes(nextBeat, minBeat);
       currentBeat = nextBeat;

@@ -1,5 +1,7 @@
 import { createDefaultMidiConfig, VOICE_TO_PAD } from '../midi/midiMapper';
 import type {
+  BackingInstrumentId,
+  BackingNoteEvent,
   DrumVoice,
   GapClickMode,
   KitPadId,
@@ -321,6 +323,51 @@ function isValidLessonNote(note: unknown): note is LessonNote {
   );
 }
 
+const VALID_BACKING_INSTRUMENTS = new Set<BackingInstrumentId>([
+  'bass',
+  'guitar_clean',
+  'guitar_rock',
+  'epiano',
+]);
+
+function sanitizeBackingEvents(value: unknown): BackingNoteEvent[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const sanitized: BackingNoteEvent[] = [];
+  for (const ev of value) {
+    if (!isPlainObject(ev)) continue;
+    if (
+      typeof ev.id === 'string' &&
+      ev.id.length > 0 &&
+      typeof ev.beat === 'number' &&
+      Number.isFinite(ev.beat) &&
+      ev.beat >= 0 &&
+      typeof ev.durationBeats === 'number' &&
+      Number.isFinite(ev.durationBeats) &&
+      ev.durationBeats > 0 &&
+      typeof ev.midi === 'number' &&
+      Number.isFinite(ev.midi) &&
+      ev.midi >= 0 &&
+      ev.midi <= 127 &&
+      typeof ev.instrument === 'string' &&
+      VALID_BACKING_INSTRUMENTS.has(ev.instrument as BackingInstrumentId)
+    ) {
+      const velocity =
+        typeof ev.velocity === 'number' && Number.isFinite(ev.velocity)
+          ? clamp(Math.round(ev.velocity), 1, 127)
+          : undefined;
+      sanitized.push({
+        id: ev.id,
+        beat: ev.beat,
+        durationBeats: ev.durationBeats,
+        midi: Math.round(ev.midi),
+        instrument: ev.instrument as BackingInstrumentId,
+        ...(velocity !== undefined ? { velocity } : {}),
+      });
+    }
+  }
+  return sanitized.length > 0 ? sanitized : undefined;
+}
+
 function isValidLesson(value: unknown): value is Lesson {
   if (!isPlainObject(value)) return false;
   return (
@@ -341,20 +388,42 @@ function isValidLesson(value: unknown): value is Lesson {
   );
 }
 
+function normalizeImportedLesson(lesson: Lesson): Lesson {
+  const raw = lesson as Lesson & Record<string, unknown>;
+  const backingEvents = sanitizeBackingEvents(raw.backingEvents);
+  const next: Lesson = {
+    ...lesson,
+    isImported: true,
+  };
+  if (backingEvents !== undefined) {
+    next.backingEvents = backingEvents;
+  } else {
+    delete next.backingEvents;
+  }
+  if (typeof raw.isSong === 'boolean') {
+    next.isSong = raw.isSong;
+  } else {
+    delete next.isSong;
+  }
+  if (typeof raw.genre === 'string' && raw.genre.length > 0) {
+    next.genre = raw.genre;
+  } else {
+    delete next.genre;
+  }
+  return next;
+}
+
 export function loadImportedLessons(): Lesson[] {
   const parsed = readJson(STORAGE_KEYS.IMPORTED_LESSONS);
   if (!Array.isArray(parsed)) {
     return [];
   }
-  return parsed.filter(isValidLesson).map((lesson) => ({
-    ...lesson,
-    isImported: true,
-  }));
+  return parsed.filter(isValidLesson).map(normalizeImportedLesson);
 }
 
 export function saveImportedLesson(lesson: Lesson): Lesson[] {
   const current = loadImportedLessons();
-  const normalized: Lesson = { ...lesson, isImported: true };
+  const normalized = normalizeImportedLesson(lesson);
   const idx = current.findIndex((item) => item.id === normalized.id);
   const next =
     idx >= 0

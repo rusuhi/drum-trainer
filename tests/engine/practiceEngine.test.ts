@@ -622,4 +622,47 @@ describe('practiceEngine', () => {
     chordEngine.resume(5200);
     expect(chordEngine.getSnapshot().phase).toBe('waiting');
   });
+
+  it('triggers sub-beat onBackingEvent, skips onBackingBeat when backingEvents exist, and resets on loop wrap', () => {
+    const backingBeats: Array<{ m: number; b: number }> = [];
+    const triggeredEvents: string[] = [];
+
+    const engine = createPracticeEngine(
+      makeLesson([{ id: 'n1', beat: 0, voice: 'kick' }], {
+        totalMeasures: 2,
+        backingEvents: [
+          { id: 'b1', beat: 0, durationBeats: 0.5, midi: 40, instrument: 'bass' },
+          { id: 'b2', beat: 0.5, durationBeats: 0.5, midi: 52, instrument: 'guitar_rock' },
+          { id: 'b3', beat: 4.5, durationBeats: 0.5, midi: 43, instrument: 'bass' },
+        ],
+      }),
+      {
+        waitMode: false,
+        onBackingBeat: (m, b) => backingBeats.push({ m, b }),
+        onBackingEvent: (ev) => triggeredEvents.push(ev.id),
+      },
+    );
+
+    engine.setLoopRange(1, 1, true); // beats [0, 4)
+    engine.start(0);
+
+    // Count-in ends at 4000ms (beat 0)
+    engine.tick(4000);
+    expect(triggeredEvents).toEqual(['b1']);
+    expect(backingBeats).toEqual([]);
+
+    // Sub-beat 0.5 at 4500ms triggers b2; b3 (beat 4.5) is outside loop range
+    engine.tick(4500);
+    expect(triggeredEvents).toEqual(['b1', 'b2']);
+    expect(backingBeats).toEqual([]);
+
+    // Loop wraps at 8000ms (beat 4 -> beat 0), resetting and re-triggering b1
+    engine.tick(8000);
+    expect(triggeredEvents).toEqual(['b1', 'b2', 'b1']);
+
+    // Advancing to 8500ms re-triggers b2
+    engine.tick(8500);
+    expect(triggeredEvents).toEqual(['b1', 'b2', 'b1', 'b2']);
+    expect(backingBeats).toEqual([]);
+  });
 });
