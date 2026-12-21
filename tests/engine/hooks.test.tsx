@@ -2,10 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Capacitor } from '@capacitor/core';
 import { BleClient } from '@capacitor-community/bluetooth-le';
+import * as audioTrackPlayerModule from '../../src/audio/audioTrackPlayer';
 import * as backingTrackSynthModule from '../../src/audio/backingTrackSynth';
 import * as drumSynthModule from '../../src/audio/drumSynth';
 import { LESSON_SECTIONS, useDrumTrainer } from '../../src/hooks/useDrumTrainer';
 import { useWakeLock } from '../../src/hooks/useWakeLock';
+import { BUILT_IN_LESSONS } from '../../src/lessons/builtInLessons';
+import { BUILT_IN_SONGS } from '../../src/lessons/builtInSongs';
+import { STORAGE_KEYS } from '../../src/storage/persistence';
 import type { Lesson } from '../../src/types/drum';
 
 const mockAudioResume = vi.fn().mockResolvedValue(undefined);
@@ -842,9 +846,23 @@ describe('useDrumTrainer', () => {
     expect(result.current.mutedPads).toEqual([]);
     expect(result.current.gapClickMode).toBe('off');
     expect(result.current.backingTrackEnabled).toBe(true);
-    expect(result.current.backingTrackVolume).toBe(0.7);
+    expect(result.current.backingTrackVolume).toBe(0.85);
+
+    const customNoAudioLesson: Lesson = {
+      id: 'custom-midi-backing-test',
+      title: 'MIDI Backing Test',
+      description: 'Lesson without audioTrack',
+      category: 'Rock',
+      difficulty: 1,
+      bpm: 100,
+      beatsPerMeasure: 4,
+      beatUnit: 4,
+      totalMeasures: 2,
+      notes: [{ id: 'n1', beat: 0, voice: 'kick' }],
+    };
 
     act(() => {
+      result.current.createCustomLesson(customNoAudioLesson);
       result.current.toggleMutePad('snare');
       result.current.toggleMutePad('kick');
       result.current.setGapClickMode('3+1');
@@ -872,9 +890,9 @@ describe('useDrumTrainer', () => {
     });
     expect(mockBacking.resume).toHaveBeenCalled();
 
-    // Advance past 4-beat count-in @ 55 BPM (~4364ms) into beat 0
+    // Advance past 4-beat count-in @ 100 BPM (2400ms) into beat 0
     act(() => {
-      vi.advanceTimersByTime(4600);
+      vi.advanceTimersByTime(2700);
     });
     expect(mockBacking.scheduleBeat).toHaveBeenCalled();
 
@@ -1358,5 +1376,243 @@ describe('useDrumTrainer', () => {
     expect(result.current.activeSection).toBe('perform');
 
     unmount();
+  });
+
+  it('attaches real ./music/*.mp3 audioTracks to all 27 lessons and 6 songs, suppresses synthetic backing, and syncs AudioTrackPlayer', () => {
+    vi.useFakeTimers();
+
+    expect(BUILT_IN_LESSONS).toHaveLength(27);
+    expect(BUILT_IN_SONGS).toHaveLength(6);
+    for (const lesson of [...BUILT_IN_LESSONS, ...BUILT_IN_SONGS]) {
+      expect(lesson.audioTrack).toBeDefined();
+      expect(lesson.audioTrack?.url).toMatch(/^\.\/music\/.+\.mp3$/);
+      expect(lesson.audioTrack?.trackBpm).toBeGreaterThan(0);
+    }
+
+    const mockBacking: backingTrackSynthModule.BackingTrackSynth = {
+      resume: vi.fn().mockResolvedValue(undefined),
+      setVolume: vi.fn(),
+      setEnabled: vi.fn(),
+      scheduleBeat: vi.fn(),
+      stopAll: vi.fn(),
+      dispose: vi.fn(),
+    };
+    vi.spyOn(backingTrackSynthModule, 'createBackingTrackSynth').mockReturnValue(
+      mockBacking,
+    );
+
+    let playingState = false;
+    const mockTrackPlayer: audioTrackPlayerModule.AudioTrackPlayer = {
+      load: vi.fn(),
+      unlock: vi.fn(),
+      setVolume: vi.fn(),
+      setEnabled: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      playFromBeat: vi.fn(() => {
+        playingState = true;
+      }),
+      syncToBeat: vi.fn(),
+      pause: vi.fn(() => {
+        playingState = false;
+      }),
+      stop: vi.fn(() => {
+        playingState = false;
+      }),
+      isPlaying: vi.fn(() => playingState),
+      dispose: vi.fn(),
+    };
+    vi.spyOn(audioTrackPlayerModule, 'createAudioTrackPlayer').mockReturnValue(
+      mockTrackPlayer,
+    );
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+
+    expect(mockTrackPlayer.load).toHaveBeenCalledWith(
+      BUILT_IN_LESSONS[0].audioTrack!.url,
+    );
+
+    // Toggling backingTrackEnabled on an audioTrack lesson must NOT fire synthetic backing
+    act(() => {
+      result.current.setBackingTrackEnabled(true);
+    });
+    expect(mockBacking.scheduleBeat).not.toHaveBeenCalled();
+
+    // Select a song with audioTrack and start practice
+    act(() => {
+      result.current.selectLesson('song-01-garage-drive');
+      result.current.startYourTurn();
+    });
+
+    // Advance past 4-beat count-in @ 120 BPM (2000ms) into playing
+    act(() => {
+      vi.advanceTimersByTime(2200);
+    });
+    expect(result.current.snapshot.phase).toBe('playing');
+    expect(mockTrackPlayer.playFromBeat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: './music/big-rock.mp3',
+        lessonBpm: 120,
+        trackBpm: 130,
+      }),
+    );
+    expect(mockBacking.scheduleBeat).not.toHaveBeenCalled();
+
+    // Pause pauses AudioTrackPlayer
+    vi.mocked(mockTrackPlayer.pause).mockClear();
+    act(() => {
+      result.current.setPauseMenuOpen(true);
+    });
+    expect(result.current.snapshot.phase).toBe('paused');
+    expect(mockTrackPlayer.pause).toHaveBeenCalled();
+
+    // Resume resumes AudioTrackPlayer
+    vi.mocked(mockTrackPlayer.playFromBeat).mockClear();
+    act(() => {
+      result.current.setPauseMenuOpen(false);
+    });
+    expect(result.current.snapshot.phase).toBe('playing');
+    expect(mockTrackPlayer.playFromBeat).toHaveBeenCalled();
+
+    // Wait Mode pause pauses AudioTrackPlayer
+    vi.mocked(mockTrackPlayer.pause).mockClear();
+    act(() => {
+      result.current.setWaitMode(true);
+      vi.advanceTimersByTime(600);
+    });
+    if (result.current.snapshot.phase === 'waiting') {
+      expect(mockTrackPlayer.pause).toHaveBeenCalled();
+    }
+
+    unmount();
+    expect(mockTrackPlayer.dispose).toHaveBeenCalled();
+  });
+
+  it('imports custom MP3 via importAudioTrack as ephemeral 16-measure song and revokes blob URL cleanly', () => {
+    const origCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const origRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const createObjectURLSpy = vi
+      .fn()
+      .mockReturnValue('blob:http://localhost/custom-track-1');
+    const revokeObjectURLSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createObjectURLSpy,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURLSpy,
+    });
+
+    try {
+      const { result, unmount } = renderHook(() => useDrumTrainer());
+
+      const file = new File([new Uint8Array([0x49, 0x44, 0x33])], 'My_Rock-Track.mp3', {
+        type: 'audio/mpeg',
+      });
+
+      let imported!: Lesson;
+      act(() => {
+        imported = result.current.importAudioTrack(file, 118);
+      });
+
+      expect(createObjectURLSpy).toHaveBeenCalledWith(file);
+      expect(imported.isSong).toBe(true);
+      expect(imported.isImported).toBe(true);
+      expect(imported.genre).toBe('Özel MP3');
+      expect(imported.bpm).toBe(118);
+      expect(imported.totalMeasures).toBe(16);
+      expect(imported.audioTrack).toEqual({
+        url: 'blob:http://localhost/custom-track-1',
+        trackBpm: 118,
+        title: 'My Rock Track',
+        artist: 'Kendi MP3 Dosyan',
+        isCustomUpload: true,
+      });
+      expect(result.current.activeLesson.id).toBe(imported.id);
+      expect(result.current.lessons.some((l) => l.id === imported.id)).toBe(true);
+
+      // Ephemeral blob URL must NOT be persisted to localStorage
+      expect(localStorage.getItem(STORAGE_KEYS.IMPORTED_LESSONS)).toBeNull();
+
+      // Removing the custom audio song revokes its blob URL and restores Lesson 1
+      act(() => {
+        result.current.removeImportedLesson(imported.id);
+      });
+      expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:http://localhost/custom-track-1');
+      expect(result.current.activeLesson.id).toBe(BUILT_IN_LESSONS[0].id);
+      expect(result.current.lessons.some((l) => l.id === imported.id)).toBe(false);
+
+      unmount();
+    } finally {
+      if (origCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', origCreateObjectURL);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (origRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectURL);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
+
+  it('calls playFromBeat only once on phase entry when audio.play() rejects and does not retry at 60fps', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const rejectAudio = {
+      src: '',
+      preload: 'auto',
+      loop: true,
+      volume: 0.85,
+      playbackRate: 1,
+      preservesPitch: true,
+      muted: false,
+      currentTime: 0,
+      duration: 120,
+      paused: true,
+      play: vi.fn(() => Promise.reject(new Error('NotAllowedError'))),
+      pause: vi.fn(),
+      removeAttribute: vi.fn(),
+    } as unknown as HTMLAudioElement;
+
+    const realRejectPlayer = audioTrackPlayerModule.createAudioTrackPlayer(
+      () => rejectAudio,
+    );
+    const playFromBeatSpy = vi.spyOn(realRejectPlayer, 'playFromBeat');
+    const syncToBeatSpy = vi.spyOn(realRejectPlayer, 'syncToBeat');
+    vi.spyOn(audioTrackPlayerModule, 'createAudioTrackPlayer').mockReturnValue(
+      realRejectPlayer,
+    );
+
+    const { result, unmount } = renderHook(() => useDrumTrainer());
+    try {
+      act(() => {
+        result.current.selectLesson('song-01-garage-drive');
+        result.current.startYourTurn();
+      });
+
+      // Advance past 4-beat count-in @ 120 BPM (2000ms) and run ~30 RAF frames (~500ms) in 'playing'
+      await act(async () => {
+        vi.advanceTimersByTime(2500);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(result.current.snapshot.phase).toBe('playing');
+      expect(realRejectPlayer.isPlaying()).toBe(false);
+      expect(playFromBeatSpy).toHaveBeenCalledTimes(1);
+      expect(syncToBeatSpy).toHaveBeenCalled();
+      const playerWarnings = warnSpy.mock.calls.filter(
+        ([msg]) => typeof msg === 'string' && msg.includes('AudioTrackPlayer'),
+      );
+      expect(playerWarnings).toHaveLength(1);
+    } finally {
+      unmount();
+      warnSpy.mockRestore();
+    }
   });
 });

@@ -195,6 +195,17 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
     return imported;
   };
 
+  const handleImportAudioFromHome = (file: File, bpm?: number) => {
+    const imported = trainer.importAudioTrack(file, bpm);
+    setSummaryDismissed(false);
+    setDrawerOpen(false);
+    if (trainer.pauseMenuOpen) {
+      trainer.setPauseMenuOpen(false);
+    }
+    setActiveScreen('practice');
+    return imported;
+  };
+
   const isIntroReady =
     guidedStage === 'intro' &&
     trainer.introTargetPad === null &&
@@ -260,6 +271,7 @@ export const App: React.FC<AppProps> = ({ initialScreen = 'home' }) => {
           onOpenMidiSetup={() => setMidiModalOpen(true)}
           onOpenSequencer={() => setSequencerModalOpen(true)}
           onImportMidi={handleImportMidiFromHome}
+          onImportAudioTrack={handleImportAudioFromHome}
           onDeleteLesson={trainer.removeImportedLesson}
           onSelectLesson={handleSelectLessonFromHome}
           onResetAnalytics={trainer.resetAnalytics}

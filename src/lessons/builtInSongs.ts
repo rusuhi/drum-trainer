@@ -160,10 +160,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Rock',
     isSong: true,
     difficulty: 1,
-    bpm: 112,
+    bpm: 120,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/big-rock.mp3',
+      trackBpm: 130,
+      title: 'Big Rock',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-01', 12, 4, (m) => {
       // Measure 10: drum fill into outro
       if (m === 10) {
@@ -268,10 +274,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Pop',
     isSong: true,
     difficulty: 1,
-    bpm: 104,
+    bpm: 96,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/dirt-rhodes.mp3',
+      trackBpm: 90,
+      title: 'Dirt Rhodes',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-02', 12, 4, (m) => {
       if (m === 10) {
         return [
@@ -342,10 +354,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Funk',
     isSong: true,
     difficulty: 2,
-    bpm: 98,
+    bpm: 114,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/funk-game.mp3',
+      trackBpm: 120,
+      title: 'Funk Game Loop',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-03', 12, 4, (m) => {
       if (m === 10) {
         return [
@@ -413,10 +431,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Blues',
     isSong: true,
     difficulty: 2,
-    bpm: 88,
+    bpm: 84,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/porch-blues.mp3',
+      trackBpm: 80,
+      title: 'Porch Blues',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-04', 12, 4, (m) => {
       if (m === 11) {
         // Turnaround fill
@@ -485,10 +509,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Ballad',
     isSong: true,
     difficulty: 1,
-    bpm: 76,
+    bpm: 80,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/dirt-rhodes.mp3',
+      trackBpm: 90,
+      title: 'Dirt Rhodes',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-05', 12, 4, (m) => {
       if (m === 10) {
         return [
@@ -553,10 +583,16 @@ export const BUILT_IN_SONGS: Lesson[] = [
     genre: 'Jazz',
     isSong: true,
     difficulty: 3,
-    bpm: 124,
+    bpm: 120,
     beatsPerMeasure: 4,
     beatUnit: 4,
     totalMeasures: 12,
+    audioTrack: {
+      url: './music/wah-rock.mp3',
+      trackBpm: 120,
+      title: 'Wah Game Loop',
+      artist: 'Kevin MacLeod (CC-BY 4.0)',
+    },
     notes: buildDrumNotes('song-06', 12, 4, (m) => {
       if (m === 10) {
         return [

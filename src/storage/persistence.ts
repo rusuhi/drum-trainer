@@ -143,7 +143,7 @@ export function createDefaultUserPreferences(): UserPreferences {
     autoSpeedUpEnabled: false,
     gapClickMode: 'off',
     backingTrackEnabled: true,
-    backingTrackVolume: 0.70,
+    backingTrackVolume: 0.85,
     handsFreePauseEnabled: true,
   };
 }
@@ -464,7 +464,23 @@ export function loadUserPreferences(): UserPreferences {
       ? parsed.gapClickMode
       : defaults.gapClickMode;
 
-  return {
+  let backingTrackEnabled =
+    typeof parsed.backingTrackEnabled === 'boolean'
+      ? parsed.backingTrackEnabled
+      : defaults.backingTrackEnabled;
+  let backingTrackVolume =
+    typeof parsed.backingTrackVolume === 'number' &&
+    Number.isFinite(parsed.backingTrackVolume)
+      ? clamp(parsed.backingTrackVolume, 0, 1)
+      : defaults.backingTrackVolume;
+
+  const needsAudioMigrationV6 = parsed.audioMigrationV6 !== true;
+  if (needsAudioMigrationV6) {
+    backingTrackEnabled = true;
+    backingTrackVolume = Math.max(0.8, backingTrackVolume);
+  }
+
+  const result: UserPreferences = {
     visualMode,
     tempoScale:
       typeof parsed.tempoScale === 'number' && Number.isFinite(parsed.tempoScale)
@@ -493,24 +509,23 @@ export function loadUserPreferences(): UserPreferences {
         ? parsed.autoSpeedUpEnabled
         : defaults.autoSpeedUpEnabled,
     gapClickMode,
-    backingTrackEnabled:
-      typeof parsed.backingTrackEnabled === 'boolean'
-        ? parsed.backingTrackEnabled
-        : defaults.backingTrackEnabled,
-    backingTrackVolume:
-      typeof parsed.backingTrackVolume === 'number' &&
-      Number.isFinite(parsed.backingTrackVolume)
-        ? clamp(parsed.backingTrackVolume, 0, 1)
-        : defaults.backingTrackVolume,
+    backingTrackEnabled,
+    backingTrackVolume,
     handsFreePauseEnabled:
       typeof parsed.handsFreePauseEnabled === 'boolean'
         ? parsed.handsFreePauseEnabled
         : defaults.handsFreePauseEnabled,
   };
+
+  if (needsAudioMigrationV6) {
+    writeJson(STORAGE_KEYS.PREFS, { ...result, audioMigrationV6: true });
+  }
+
+  return result;
 }
 
 export function saveUserPreferences(prefs: UserPreferences): void {
-  writeJson(STORAGE_KEYS.PREFS, prefs);
+  writeJson(STORAGE_KEYS.PREFS, { ...prefs, audioMigrationV6: true });
 }
 
 function createEmptyPerPadAnalytics(): Record<KitPadId, PadAnalytics> {

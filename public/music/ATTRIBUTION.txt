@@ -1,0 +1,27 @@
+Music Tracks Attribution
+========================
+
+All built-in backing music tracks in this directory are composed by Kevin MacLeod (incompetech.com)
+and licensed under Creative Commons: By Attribution 4.0 License
+http://creativecommons.org/licenses/by/4.0/
+
+Included Tracks:
+1. Funk Game Loop (funk-game.mp3) - 120 BPM
+   "Funk Game Loop" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+
+2. Wah Game Loop (wah-rock.mp3) - 120 BPM
+   "Wah Game Loop" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+
+3. Porch Blues (porch-blues.mp3) - 80 BPM
+   "Porch Blues" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+
+4. Dirt Rhodes (dirt-rhodes.mp3) - 90 BPM
+   "Dirt Rhodes" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License
+
+5. Big Rock (big-rock.mp3) - 130 BPM
+   "Big Rock" Kevin MacLeod (incompetech.com)
+   Licensed under Creative Commons: By Attribution 4.0 License

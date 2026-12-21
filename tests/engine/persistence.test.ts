@@ -148,7 +148,7 @@ describe('persistence', () => {
       autoSpeedUpEnabled: false,
       gapClickMode: 'off',
       backingTrackEnabled: true,
-      backingTrackVolume: 0.7,
+      backingTrackVolume: 0.85,
       handsFreePauseEnabled: true,
     });
     expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
@@ -217,6 +217,58 @@ describe('persistence', () => {
 
     localStorage.setItem(STORAGE_KEYS.PREFS, '{');
     expect(loadUserPreferences()).toEqual(createDefaultUserPreferences());
+  });
+
+  it('runs one-time audioMigrationV6 for legacy prefs and honors explicit opt-out afterward', () => {
+    // Legacy prefs with backingTrackEnabled: false and low volume get upgraded ONCE
+    localStorage.setItem(
+      STORAGE_KEYS.PREFS,
+      JSON.stringify({
+        visualMode: 'grid',
+        tempoScale: 1,
+        waitMode: false,
+        metronomeEnabled: true,
+        volume: 0.85,
+        muteUserHitSynthOnMidi: true,
+        guidedFlowEnabled: true,
+        autoSpeedUpEnabled: false,
+        gapClickMode: 'off',
+        backingTrackEnabled: false,
+        backingTrackVolume: 0.4,
+        handsFreePauseEnabled: true,
+      }),
+    );
+
+    const migrated = loadUserPreferences();
+    expect(migrated.backingTrackEnabled).toBe(true);
+    expect(migrated.backingTrackVolume).toBe(0.8);
+
+    const storedAfterMigration = JSON.parse(
+      localStorage.getItem(STORAGE_KEYS.PREFS)!,
+    ) as Record<string, unknown>;
+    expect(storedAfterMigration.audioMigrationV6).toBe(true);
+
+    // Legacy prefs with higher volume (>= 0.80) preserve the higher volume
+    localStorage.setItem(
+      STORAGE_KEYS.PREFS,
+      JSON.stringify({
+        backingTrackEnabled: false,
+        backingTrackVolume: 0.94,
+      }),
+    );
+    const migratedHigh = loadUserPreferences();
+    expect(migratedHigh.backingTrackEnabled).toBe(true);
+    expect(migratedHigh.backingTrackVolume).toBe(0.94);
+
+    // Explicit user opt-out saved via saveUserPreferences is preserved on reload
+    saveUserPreferences({
+      ...createDefaultUserPreferences(),
+      backingTrackEnabled: false,
+      backingTrackVolume: 0.35,
+    });
+    const afterOptOut = loadUserPreferences();
+    expect(afterOptOut.backingTrackEnabled).toBe(false);
+    expect(afterOptOut.backingTrackVolume).toBe(0.35);
   });
 
   it('propagates quota errors from saveImportedLesson and rejects lessons with invalid note voices or beats', () => {

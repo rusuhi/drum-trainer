@@ -357,21 +357,23 @@ export const MinimalTopBar: React.FC<MinimalTopBarProps> = ({
             type="button"
             data-testid="topbar-backing-btn"
             aria-pressed={backingTrackEnabled}
-            aria-label="Altyapı Müziği"
-            title="Altyapı Müziği Aç/Kapat"
+            aria-label="Müzik Eşliği"
+            title="Müzik Eşliği Aç/Kapat"
             onClick={() => onToggleBackingTrack?.(!backingTrackEnabled)}
             className={`h-7 px-1.5 lg:px-2 rounded-lg border flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer shrink-0 ${
               backingTrackEnabled
-                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 shadow-[0_0_8px_rgba(52,211,153,0.2)]'
+                ? 'bg-emerald-500/25 border-emerald-400/75 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.4)]'
                 : 'bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-slate-200 hover:border-slate-500'
             }`}
           >
             <Music
               className={`w-3.5 h-3.5 shrink-0 ${
-                backingTrackEnabled ? 'text-cyan-300' : 'text-slate-400'
+                backingTrackEnabled
+                  ? 'text-emerald-300 drop-shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                  : 'text-slate-400'
               }`}
             />
-            <span className="hidden xl:inline">Altyapı</span>
+            <span className="hidden sm:inline">Müzik</span>
           </button>
 
           <div ref={tempoWrapperRef} className="relative shrink-0">

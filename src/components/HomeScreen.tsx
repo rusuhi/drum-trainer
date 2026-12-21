@@ -50,6 +50,7 @@ export interface HomeScreenProps {
   onOpenMidiSetup: () => void;
   onOpenSequencer: () => void;
   onImportMidi: (file: File) => Promise<Lesson>;
+  onImportAudioTrack?: (file: File, bpm?: number) => Lesson;
   onDeleteLesson: (lessonId: string) => void;
   onSelectLesson: (lessonId: string) => void;
   onResetAnalytics: () => void;
@@ -249,6 +250,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenMidiSetup,
   onOpenSequencer,
   onImportMidi,
+  onImportAudioTrack,
   onDeleteLesson,
   onSelectLesson,
   onResetAnalytics,
@@ -262,6 +264,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const midiInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const activeUnitIndexRef = useRef(activeUnitIndex);
   activeUnitIndexRef.current = activeUnitIndex;
   const scrollTargetRef = useRef<number | null>(null);
@@ -388,6 +391,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (clamped !== activeUnitIndex) {
       setActiveUnitIndex(clamped);
     }
+  };
+
+  const handleAudioFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    onImportAudioTrack?.(file, 100);
   };
 
   const handleMidiFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -701,12 +711,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <p className="text-[11px] sm:text-xs font-semibold text-cyan-200/90 flex items-center gap-1.5">
                 <Music className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 <span>
-                  Gerçek enstrüman eşlikli tam grup şarkıları — çevrimdışı çalışır
+                  Gerçek stüdyo MP3 şarkılar — çevrimdışı çalışır (CC-BY 4.0)
                 </span>
               </p>
-              <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                {songs.length} Şarkı
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2 py-0.5 rounded-full bg-slate-900/90 border border-slate-700/80 text-[11px] font-bold text-slate-300 tabular-nums">
+                  {songs.length} Şarkı
+                </span>
+                <input
+                  ref={audioInputRef}
+                  type="file"
+                  accept="audio/*"
+                  data-testid="home-upload-mp3-input"
+                  onChange={handleAudioFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  data-testid="home-upload-mp3-btn"
+                  onClick={() => audioInputRef.current?.click()}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-emerald-200 text-[11px] font-extrabold flex items-center gap-1.5 shadow-[0_0_10px_rgba(52,211,153,0.2)] transition cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3 h-3 shrink-0" />
+                  <span>Kendi MP3&apos;ünü Ekle</span>
+                </button>
+              </div>
             </div>
 
             {songs.length === 0 ? (
@@ -755,6 +784,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug">
                           {song.description}
                         </p>
+
+                        {song.audioTrack && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <span
+                              data-testid={`song-mp3-badge-${song.id}`}
+                              className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-[10px] font-extrabold shadow-[0_0_8px_rgba(52,211,153,0.2)] whitespace-nowrap"
+                            >
+                              ♪ Gerçek MP3
+                            </span>
+                            {song.audioTrack.title && (
+                              <span className="text-[10px] text-slate-400 truncate max-w-full">
+                                {song.audioTrack.title}
+                                {song.audioTrack.artist
+                                  ? ` • ${song.audioTrack.artist}`
+                                  : ' • Kevin MacLeod'}
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         {instruments.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1 pt-0.5">

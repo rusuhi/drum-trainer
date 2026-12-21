@@ -1,4 +1,62 @@
-import type { DrumVoice, Lesson, LessonNote, NoteDynamic } from '../types/drum';
+import type {
+  DrumVoice,
+  Lesson,
+  LessonAudioTrack,
+  LessonNote,
+  NoteDynamic,
+} from '../types/drum';
+
+const TRACK_PORCH_BLUES: LessonAudioTrack = {
+  url: './music/porch-blues.mp3',
+  trackBpm: 80,
+  title: 'Porch Blues',
+  artist: 'Kevin MacLeod (CC-BY 4.0)',
+};
+
+const TRACK_DIRT_RHODES: LessonAudioTrack = {
+  url: './music/dirt-rhodes.mp3',
+  trackBpm: 90,
+  title: 'Dirt Rhodes',
+  artist: 'Kevin MacLeod (CC-BY 4.0)',
+};
+
+const TRACK_FUNK_GAME: LessonAudioTrack = {
+  url: './music/funk-game.mp3',
+  trackBpm: 120,
+  title: 'Funk Game Loop',
+  artist: 'Kevin MacLeod (CC-BY 4.0)',
+};
+
+const TRACK_WAH_ROCK: LessonAudioTrack = {
+  url: './music/wah-rock.mp3',
+  trackBpm: 120,
+  title: 'Wah Game Loop',
+  artist: 'Kevin MacLeod (CC-BY 4.0)',
+};
+
+const TRACK_BIG_ROCK: LessonAudioTrack = {
+  url: './music/big-rock.mp3',
+  trackBpm: 130,
+  title: 'Big Rock',
+  artist: 'Kevin MacLeod (CC-BY 4.0)',
+};
+
+function selectAudioTrackForLesson(lesson: Lesson): LessonAudioTrack {
+  switch (lesson.category) {
+    case 'Temel':
+      return lesson.bpm > 82 ? TRACK_DIRT_RHODES : TRACK_PORCH_BLUES;
+    case 'Rock':
+      return lesson.bpm >= 105 ? TRACK_BIG_ROCK : TRACK_WAH_ROCK;
+    case 'Pop':
+      return lesson.bpm >= 105 ? TRACK_FUNK_GAME : TRACK_DIRT_RHODES;
+    case 'Funk':
+      return lesson.bpm >= 118 ? TRACK_WAH_ROCK : TRACK_FUNK_GAME;
+    case 'Teknik':
+      return lesson.bpm > 70 ? TRACK_DIRT_RHODES : TRACK_PORCH_BLUES;
+    default:
+      return TRACK_PORCH_BLUES;
+  }
+}
 
 type MeasureHit = {
   offset: number;
@@ -112,7 +170,7 @@ function eighthTomFillMeasure(): MeasureHit[] {
   ];
 }
 
-export const BUILT_IN_LESSONS: Lesson[] = [
+const RAW_BUILT_IN_LESSONS: Lesson[] = [
   // Level 1: Temel (12 ders)
   {
     id: 'lesson-01-snare-ikilik',
@@ -838,3 +896,8 @@ export const BUILT_IN_LESSONS: Lesson[] = [
     }),
   },
 ];
+
+export const BUILT_IN_LESSONS: Lesson[] = RAW_BUILT_IN_LESSONS.map((lesson) => ({
+  ...lesson,
+  audioTrack: lesson.audioTrack ?? selectAudioTrackForLesson(lesson),
+}));

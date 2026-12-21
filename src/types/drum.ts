@@ -129,6 +129,15 @@ export interface LessonNote {
   dynamic?: NoteDynamic;
 }
 
+export interface LessonAudioTrack {
+  url: string;
+  trackBpm: number;
+  offsetSec?: number;
+  title?: string;
+  artist?: string;
+  isCustomUpload?: boolean;
+}
+
 export interface Lesson {
   id: string;
   title: string;
@@ -141,6 +150,7 @@ export interface Lesson {
   totalMeasures: number;
   notes: LessonNote[];
   backingEvents?: BackingNoteEvent[];
+  audioTrack?: LessonAudioTrack;
   isSong?: boolean;
   genre?: string;
   isImported?: boolean;

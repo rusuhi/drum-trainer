@@ -156,6 +156,7 @@ function buildTrainerState(
     resetMidiDefaults: vi.fn(),
     selectLesson: vi.fn(),
     importMidiFile: vi.fn(),
+    importAudioTrack: vi.fn(),
     removeImportedLesson: vi.fn(),
     startPractice: vi.fn(),
     togglePause: vi.fn(),

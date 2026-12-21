@@ -810,9 +810,9 @@ describe('CSD15 Drum Trainer v2 UI', () => {
     expect(backingBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(backingBtn);
     expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('70%');
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('85%');
     fireEvent.click(screen.getByTestId('backing-vol-inc'));
-    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('80%');
+    expect(screen.getByTestId('backing-vol-value')).toHaveTextContent('95%');
 
     const gap31Btn = screen.getByTestId('gap-click-3-1');
     fireEvent.click(gap31Btn);
@@ -1370,11 +1370,12 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(screen.queryByTestId('tempo-popover')).not.toBeInTheDocument();
   });
 
-  it('toggles topbar-backing-btn aria-pressed cleanly between true and false', () => {
+  it('toggles topbar-backing-btn aria-pressed cleanly between true and false and displays Müzik label', () => {
     render(<App initialScreen="practice" />);
 
     const backingBtn = screen.getByTestId('topbar-backing-btn');
     expect(backingBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(backingBtn).toHaveTextContent('Müzik');
 
     fireEvent.click(backingBtn);
     expect(backingBtn).toHaveAttribute('aria-pressed', 'false');
@@ -1470,9 +1471,15 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(songsView).toBeInTheDocument();
     expect(
       within(songsView).getByText(
-        'Gerçek enstrüman eşlikli tam grup şarkıları — çevrimdışı çalışır',
+        'Gerçek stüdyo MP3 şarkılar — çevrimdışı çalışır (CC-BY 4.0)',
       ),
     ).toBeInTheDocument();
+    expect(within(songsView).getByTestId('home-upload-mp3-btn')).toHaveTextContent(
+      "Kendi MP3'ünü Ekle",
+    );
+    expect(
+      within(songsView).getByTestId('song-mp3-badge-song-01-garage-drive'),
+    ).toHaveTextContent('Gerçek MP3');
 
     const expectedSongs = [
       {
@@ -1550,5 +1557,75 @@ describe('CSD15 Drum Trainer v3.1 HomeScreen, Carousel, SideDrawer & MinimalTopB
     expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
       'Neon Horizon',
     );
+  });
+
+  it('imports a custom MP3 via home-upload-mp3-input on Şarkılar tab and enters practice stage', () => {
+    const origCreateObjectURL = Object.getOwnPropertyDescriptor(
+      URL,
+      'createObjectURL',
+    );
+    const origRevokeObjectURL = Object.getOwnPropertyDescriptor(
+      URL,
+      'revokeObjectURL',
+    );
+    const createObjectURLSpy = vi
+      .fn()
+      .mockReturnValue('blob:http://localhost/uploaded-mp3-1');
+    const revokeObjectURLSpy = vi.fn();
+
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: createObjectURLSpy,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURLSpy,
+    });
+
+    try {
+      render(<App />);
+
+      fireEvent.click(screen.getByTestId('home-tab-songs'));
+      const songsView = screen.getByTestId('home-songs-view');
+      expect(within(songsView).getByTestId('home-upload-mp3-btn')).toBeInTheDocument();
+      expect(
+        within(songsView).getByTestId('song-mp3-badge-song-01-garage-drive'),
+      ).toHaveTextContent('Gerçek MP3');
+
+      const mp3Input = within(songsView).getByTestId(
+        'home-upload-mp3-input',
+      ) as HTMLInputElement;
+      expect(mp3Input).toHaveAttribute('accept', 'audio/*');
+
+      const mp3File = new File(
+        [new Uint8Array([0x49, 0x44, 0x33])],
+        'Custom_Studio_Groove.mp3',
+        { type: 'audio/mpeg' },
+      );
+
+      fireEvent.change(mp3Input, { target: { files: [mp3File] } });
+
+      expect(createObjectURLSpy).toHaveBeenCalledWith(mp3File);
+      expect(screen.queryByTestId('home-screen')).not.toBeInTheDocument();
+      expect(screen.getByTestId('grid-canvas')).toBeInTheDocument();
+      expect(screen.getByTestId('topbar-lesson-title')).toHaveTextContent(
+        'Custom Studio Groove',
+      );
+      expect(screen.getByTestId('topbar-tempo-btn')).toHaveTextContent('100 BPM');
+      expect(screen.getByTestId('topbar-backing-btn')).toHaveTextContent('Müzik');
+    } finally {
+      if (origCreateObjectURL) {
+        Object.defineProperty(URL, 'createObjectURL', origCreateObjectURL);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (origRevokeObjectURL) {
+        Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectURL);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
   });
 });

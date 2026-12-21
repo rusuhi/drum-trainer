@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createAudioTrackPlayer,
+  type AudioTrackPlayer,
+} from '../audio/audioTrackPlayer';
+import {
   createBackingTrackSynth,
   type BackingTrackSynth,
 } from '../audio/backingTrackSynth';
@@ -117,6 +121,7 @@ export interface UseDrumTrainerResult {
   resetMidiDefaults: () => void;
   selectLesson: (lessonId: string) => void;
   importMidiFile: (file: File) => Promise<Lesson>;
+  importAudioTrack: (file: File, bpm?: number) => Lesson;
   removeImportedLesson: (lessonId: string) => void;
   startPractice: (demo?: boolean) => void;
   togglePause: () => void;
@@ -223,6 +228,60 @@ function computeActiveLessonPadIds(lesson: Lesson): KitPadId[] {
   return CANONICAL_INTRO_PAD_ORDER.filter((padId) => padSet.has(padId));
 }
 
+function cleanAudioFileTitle(fileName: string): string {
+  const stripped = fileName.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  return stripped.length > 0 ? stripped : 'Özel MP3 Parçası';
+}
+
+function buildPlayAlongGrooveNotes(lessonId: string, totalMeasures = 16): LessonNote[] {
+  const notes: LessonNote[] = [];
+  let seq = 1;
+  const push = (beat: number, voice: DrumVoice, velocity: number, accent = false) => {
+    notes.push({
+      id: `${lessonId}-n${seq}`,
+      beat: Math.round(beat * 1000) / 1000,
+      voice,
+      velocity,
+      ...(accent ? { accent: true } : {}),
+    });
+    seq += 1;
+  };
+
+  for (let m = 0; m < totalMeasures; m += 1) {
+    const base = m * 4;
+    const isSectionStart = m % 4 === 0;
+    const isFillMeasure = m === 7 || m === 15;
+
+    for (let step = 0; step < 8; step += 1) {
+      const offset = step * 0.5;
+      if (isFillMeasure && offset >= 2) break;
+      if (step === 0 && isSectionStart) {
+        push(base, 'crash', 116, true);
+      } else {
+        push(base + offset, 'hihat_closed', step % 2 === 0 ? 96 : 80);
+      }
+    }
+
+    push(base, 'kick', 112);
+    push(base + 1, 'snare', 106);
+
+    if (isFillMeasure) {
+      push(base + 2, 'tom1', 104);
+      push(base + 2.5, 'tom2', 104);
+      push(base + 3, 'tom3', 108);
+      push(base + 3.5, 'snare', 110);
+    } else {
+      push(base + 2, 'kick', 108);
+      if (m % 2 === 1) {
+        push(base + 2.5, 'kick', 102);
+      }
+      push(base + 3, 'snare', 108);
+    }
+  }
+
+  return notes;
+}
+
 const NORMAL_GLOW_DECAY_MS = 280;
 const OPEN_HIHAT_GLOW_DECAY_MS = 520;
 const MAX_MONITOR_ENTRIES = 15;
@@ -314,9 +373,17 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const [importedLessons, setImportedLessons] = useState<Lesson[]>(() =>
     loadImportedLessons(),
   );
+  const [customAudioLessons, setCustomAudioLessons] = useState<Lesson[]>([]);
+  const blobUrlsRef = useRef<Set<string>>(new Set());
+  const customAudioSeqRef = useRef(0);
   const lessons = useMemo<Lesson[]>(
-    () => [...BUILT_IN_LESSONS, ...BUILT_IN_SONGS, ...importedLessons],
-    [importedLessons],
+    () => [
+      ...BUILT_IN_LESSONS,
+      ...BUILT_IN_SONGS,
+      ...importedLessons,
+      ...customAudioLessons,
+    ],
+    [customAudioLessons, importedLessons],
   );
   const lessonsRef = useRef<Lesson[]>(lessons);
   lessonsRef.current = lessons;
@@ -406,6 +473,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     synthRef.current.setVolume(initialPrefs.volume);
   }
   const backingSynthRef = useRef<RealBandSynth | BackingTrackSynth | null>(null);
+  const audioTrackPlayerRef = useRef<AudioTrackPlayer | null>(null);
 
   const routerRef = useRef<MidiRouter | null>(null);
   if (!routerRef.current) {
@@ -498,6 +566,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const createEngineForLesson = useCallback((lesson: Lesson): PracticeEngine => {
     const p = prefsRef.current;
     const cfg = midiConfigRef.current;
+    const hasAudioTrack = Boolean(lesson.audioTrack);
     return createPracticeEngine(lesson, {
       tempoScale: p.tempoScale,
       waitMode: p.waitMode,
@@ -509,21 +578,25 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       onMetronomeBeat: (_beatIndex, isAccent) => {
         synthRef.current?.playMetronomeClick(isAccent);
       },
-      onBackingBeat: (measureIndex, beatInMeasure) => {
-        backingSynthRef.current?.scheduleBeat({
-          category: lesson.category,
-          measureIndex,
-          beatInMeasure,
-          bpm: lesson.bpm,
-          tempoScale: prefsRef.current.tempoScale,
-        });
-      },
-      onBackingEvent: (ev) => {
-        const b = backingSynthRef.current;
-        if (b && 'playNoteEvent' in b) {
-          b.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
-        }
-      },
+      onBackingBeat: hasAudioTrack
+        ? () => {}
+        : (measureIndex, beatInMeasure) => {
+            backingSynthRef.current?.scheduleBeat({
+              category: lesson.category,
+              measureIndex,
+              beatInMeasure,
+              bpm: lesson.bpm,
+              tempoScale: prefsRef.current.tempoScale,
+            });
+          },
+      onBackingEvent: hasAudioTrack
+        ? () => {}
+        : (ev) => {
+            const b = backingSynthRef.current;
+            if (b && 'playNoteEvent' in b) {
+              b.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
+            }
+          },
       onDemoTrigger: (note: LessonNote) => {
         const vel = note.velocity ?? 100;
         synthRef.current?.playVoice(note.voice, vel);
@@ -570,6 +643,15 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     backing.setEnabled(prefsRef.current.backingTrackEnabled);
     backing.setVolume(prefsRef.current.backingTrackVolume);
     backingSynthRef.current = backing;
+
+    const trackPlayer = createAudioTrackPlayer();
+    trackPlayer.setEnabled(prefsRef.current.backingTrackEnabled);
+    trackPlayer.setVolume(prefsRef.current.backingTrackVolume);
+    audioTrackPlayerRef.current = trackPlayer;
+    if (activeLessonRef.current.audioTrack) {
+      trackPlayer.load(activeLessonRef.current.audioTrack.url);
+    }
+
     const unlockBackingAudio = () => {
       void synthRef.current?.resume();
       if (prefsRef.current.backingTrackEnabled) {
@@ -578,15 +660,30 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       if ('preload' in backing) {
         void backing.preload().catch(() => {});
       }
+      if (activeLessonRef.current.audioTrack) {
+        trackPlayer.load(activeLessonRef.current.audioTrack.url);
+        trackPlayer.unlock();
+      }
     };
     window.addEventListener('pointerdown', unlockBackingAudio, {
       passive: true,
       once: true,
     });
+    const trackedBlobUrls = blobUrlsRef.current;
     return () => {
       window.removeEventListener('pointerdown', unlockBackingAudio);
       backing.dispose();
       backingSynthRef.current = null;
+      trackPlayer.dispose();
+      audioTrackPlayerRef.current = null;
+      for (const blobUrl of trackedBlobUrls) {
+        try {
+          URL.revokeObjectURL(blobUrl);
+        } catch {
+          // Ignore revoke errors on cleanup
+        }
+      }
+      trackedBlobUrls.clear();
     };
   }, []);
 
@@ -702,6 +799,50 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     return total;
   }, []);
 
+  const syncAudioTrackWithSnapshot = useCallback(
+    (nextSnap: PracticeSnapshot, prevPhase: PracticeSnapshot['phase']) => {
+      const player = audioTrackPlayerRef.current;
+      if (!player) return;
+      const lesson = activeLessonRef.current;
+      const track = lesson.audioTrack;
+      if (!track) {
+        player.stop();
+        return;
+      }
+
+      if (nextSnap.phase === 'playing') {
+        if (!prefsRef.current.backingTrackEnabled) {
+          player.pause();
+          return;
+        }
+        if (prevPhase !== 'playing') {
+          player.playFromBeat({
+            url: track.url,
+            beat: Math.max(0, nextSnap.currentBeat),
+            lessonBpm: lesson.bpm,
+            trackBpm: track.trackBpm,
+            tempoScale: nextSnap.tempoScale,
+            offsetSec: track.offsetSec,
+            loop: true,
+          });
+        } else {
+          player.syncToBeat({
+            beat: Math.max(0, nextSnap.currentBeat),
+            lessonBpm: lesson.bpm,
+            trackBpm: track.trackBpm,
+            tempoScale: nextSnap.tempoScale,
+            offsetSec: track.offsetSec,
+          });
+        }
+      } else if (nextSnap.phase === 'waiting' || nextSnap.phase === 'paused') {
+        player.pause();
+      } else {
+        player.stop();
+      }
+    },
+    [],
+  );
+
   const startYourTurn = useCallback(() => {
     if (calibrationActiveRef.current) {
       cancelLatencyCalibration();
@@ -717,8 +858,13 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     const engine = engineRef.current;
     if (!engine) return;
     backingSynthRef.current?.stopAll();
+    audioTrackPlayerRef.current?.stop();
+    if (activeLessonRef.current.audioTrack) {
+      audioTrackPlayerRef.current?.load(activeLessonRef.current.audioTrack.url);
+      audioTrackPlayerRef.current?.unlock();
+    }
     void synthRef.current?.resume();
-    if (prefsRef.current.backingTrackEnabled) {
+    if (prefsRef.current.backingTrackEnabled && !activeLessonRef.current.audioTrack) {
       void backingSynthRef.current?.resume();
     }
     const now = performance.now();
@@ -766,8 +912,13 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
     setGuidedStageSync('watch');
     backingSynthRef.current?.stopAll();
+    audioTrackPlayerRef.current?.stop();
+    if (activeLessonRef.current.audioTrack) {
+      audioTrackPlayerRef.current?.load(activeLessonRef.current.audioTrack.url);
+      audioTrackPlayerRef.current?.unlock();
+    }
     void synthRef.current?.resume();
-    if (prefsRef.current.backingTrackEnabled) {
+    if (prefsRef.current.backingTrackEnabled && !activeLessonRef.current.audioTrack) {
       void backingSynthRef.current?.resume();
     }
     engine.start(performance.now(), { demo: true });
@@ -796,9 +947,11 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       const prevPhase = prevPhaseRef.current;
       prevPhaseRef.current = nextSnap.phase;
       setSnapshot(nextSnap);
+      syncAudioTrackWithSnapshot(nextSnap, prevPhase);
 
       if (nextSnap.phase === 'completed' && prevPhase !== 'completed') {
         backingSynthRef.current?.stopAll();
+        audioTrackPlayerRef.current?.stop();
 
         if (nextSnap.isDemo) {
           restoreSavedLoop();
@@ -866,6 +1019,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       restoreSavedLoop,
       setGuidedStageSync,
       startYourTurn,
+      syncAudioTrackWithSnapshot,
       updatePreferences,
     ],
   );
@@ -1184,6 +1338,10 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       }
       clearIntroTimer();
       backingSynthRef.current?.stopAll();
+      audioTrackPlayerRef.current?.stop();
+      if (lesson.audioTrack) {
+        audioTrackPlayerRef.current?.load(lesson.audioTrack.url);
+      }
       savedLoopRef.current = null;
       resetSessionClock(null);
       setLastAutoSpeedUpPct(null);
@@ -1252,6 +1410,49 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     [activateLesson],
   );
 
+  const importAudioTrack = useCallback(
+    (file: File, bpm?: number): Lesson => {
+      const blobUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.add(blobUrl);
+      customAudioSeqRef.current += 1;
+      const lessonId = `audio-${Date.now()}-${customAudioSeqRef.current}`;
+      const title = cleanAudioFileTitle(file.name);
+      const safeBpm = clamp(
+        Math.round(typeof bpm === 'number' && Number.isFinite(bpm) ? bpm : 100),
+        50,
+        200,
+      );
+      const totalMeasures = 16;
+      const lesson: Lesson = {
+        id: lessonId,
+        title,
+        description:
+          'Kendi MP3 dosyandan oluşturulan 16 ölçülük eşlikli davul parkuru.',
+        category: 'İçe Aktarılan',
+        difficulty: 2,
+        bpm: safeBpm,
+        beatsPerMeasure: 4,
+        beatUnit: 4,
+        totalMeasures,
+        notes: buildPlayAlongGrooveNotes(lessonId, totalMeasures),
+        isSong: true,
+        genre: 'Özel MP3',
+        isImported: true,
+        audioTrack: {
+          url: blobUrl,
+          trackBpm: safeBpm,
+          title,
+          artist: 'Kendi MP3 Dosyan',
+          isCustomUpload: true,
+        },
+      };
+      setCustomAudioLessons((prev) => [...prev, lesson]);
+      activateLesson(lesson);
+      return lesson;
+    },
+    [activateLesson],
+  );
+
   const createCustomLesson = useCallback(
     (lesson: Lesson): Lesson => {
       const updated = saveImportedLesson(lesson);
@@ -1268,8 +1469,22 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const removeImportedLesson = useCallback(
     (lessonId: string) => {
-      const updated = deleteImportedLesson(lessonId);
-      setImportedLessons(updated);
+      const target = lessonsRef.current.find((item) => item.id === lessonId);
+      if (target?.audioTrack?.isCustomUpload) {
+        const url = target.audioTrack.url;
+        if (url.startsWith('blob:') && blobUrlsRef.current.has(url)) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // Ignore revoke errors
+          }
+          blobUrlsRef.current.delete(url);
+        }
+        setCustomAudioLessons((prev) => prev.filter((item) => item.id !== lessonId));
+      } else {
+        const updated = deleteImportedLesson(lessonId);
+        setImportedLessons(updated);
+      }
       if (activeLessonRef.current.id === lessonId) {
         activateLesson(BUILT_IN_LESSONS[0]);
       }
@@ -1300,6 +1515,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
       if (open) {
         backingSynthRef.current?.stopAll();
+        audioTrackPlayerRef.current?.pause();
         if (
           current.phase === 'playing' ||
           current.phase === 'count_in' ||
@@ -1316,6 +1532,9 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         if (current.phase === 'paused') {
           void synthRef.current?.resume();
           void backingSynthRef.current?.resume();
+          if (activeLessonRef.current.audioTrack) {
+            audioTrackPlayerRef.current?.unlock();
+          }
           if (!current.isDemo) {
             resumeActiveSessionClock(now);
           }
@@ -1348,6 +1567,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         const now = performance.now();
         pauseActiveSessionClock(now);
         backingSynthRef.current?.stopAll();
+        audioTrackPlayerRef.current?.pause();
         engine.pause(now);
         const nextSnap = engine.getSnapshot();
         prevPhaseRef.current = nextSnap.phase;
@@ -1372,6 +1592,9 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       }
       void synthRef.current?.resume();
       void backingSynthRef.current?.resume();
+      if (activeLessonRef.current.audioTrack) {
+        audioTrackPlayerRef.current?.unlock();
+      }
       if (!current.isDemo) {
         resumeActiveSessionClock(now);
       }
@@ -1385,6 +1608,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     ) {
       pauseActiveSessionClock(now);
       backingSynthRef.current?.stopAll();
+      audioTrackPlayerRef.current?.pause();
       engine.pause(now);
       const nextSnap = engine.getSnapshot();
       syncSnapshotAndRecords(nextSnap);
@@ -1401,6 +1625,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
   const restartPractice = useCallback(() => {
     backingSynthRef.current?.stopAll();
+    audioTrackPlayerRef.current?.stop();
     setLastAutoSpeedUpPct(null);
     const engine = engineRef.current;
     if (!engine) return;
@@ -1496,7 +1721,25 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       const engine = engineRef.current;
       if (engine) {
         engine.setTempoScale(clamped, performance.now());
-        setSnapshot(engine.getSnapshot());
+        const nextSnap = engine.getSnapshot();
+        setSnapshot(nextSnap);
+        const lesson = activeLessonRef.current;
+        const track = lesson.audioTrack;
+        if (track && audioTrackPlayerRef.current) {
+          if (nextSnap.phase === 'playing') {
+            audioTrackPlayerRef.current.syncToBeat({
+              beat: Math.max(0, nextSnap.currentBeat),
+              lessonBpm: lesson.bpm,
+              trackBpm: track.trackBpm,
+              tempoScale: clamped,
+              offsetSec: track.offsetSec,
+            });
+          } else {
+            audioTrackPlayerRef.current.setPlaybackRate(
+              (lesson.bpm * clamped) / Math.max(20, track.trackBpm || 120),
+            );
+          }
+        }
       }
     },
     [updatePreferences],
@@ -1559,39 +1802,59 @@ export function useDrumTrainer(): UseDrumTrainerResult {
   const setBackingTrackEnabled = useCallback(
     (enabled: boolean) => {
       const backing = backingSynthRef.current;
-      if (enabled && backing) {
-        backing.setEnabled(true);
-        void backing.resume();
-        if ('preload' in backing) {
-          void backing.preload().catch(() => {});
-        }
-        const lesson = activeLessonRef.current;
-        if (
-          lesson.backingEvents &&
-          lesson.backingEvents.length > 0 &&
-          'playNoteEvent' in backing
-        ) {
-          const firstBeat = lesson.backingEvents[0].beat;
-          const previewEvents = lesson.backingEvents.filter(
-            (ev) => Math.abs(ev.beat - firstBeat) < 0.01,
-          );
-          for (const ev of previewEvents) {
-            backing.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
+      const trackPlayer = audioTrackPlayerRef.current;
+      const lesson = activeLessonRef.current;
+      const track = lesson.audioTrack;
+
+      backing?.setEnabled(enabled);
+      trackPlayer?.setEnabled(enabled);
+
+      if (enabled) {
+        if (track) {
+          trackPlayer?.load(track.url);
+          trackPlayer?.unlock();
+          const snap = engineRef.current?.getSnapshot();
+          if (snap?.phase === 'playing') {
+            trackPlayer?.playFromBeat({
+              url: track.url,
+              beat: Math.max(0, snap.currentBeat),
+              lessonBpm: lesson.bpm,
+              trackBpm: track.trackBpm,
+              tempoScale: snap.tempoScale,
+              offsetSec: track.offsetSec,
+              loop: true,
+            });
           }
-        } else {
-          backing.scheduleBeat({
-            category: lesson.category,
-            measureIndex: 0,
-            beatInMeasure: 0,
-            bpm: lesson.bpm,
-            tempoScale: prefsRef.current.tempoScale,
-          });
+        } else if (backing) {
+          void backing.resume();
+          if ('preload' in backing) {
+            void backing.preload().catch(() => {});
+          }
+          if (
+            lesson.backingEvents &&
+            lesson.backingEvents.length > 0 &&
+            'playNoteEvent' in backing
+          ) {
+            const firstBeat = lesson.backingEvents[0].beat;
+            const previewEvents = lesson.backingEvents.filter(
+              (ev) => Math.abs(ev.beat - firstBeat) < 0.01,
+            );
+            for (const ev of previewEvents) {
+              backing.playNoteEvent(ev, lesson.bpm, prefsRef.current.tempoScale);
+            }
+          } else {
+            backing.scheduleBeat({
+              category: lesson.category,
+              measureIndex: 0,
+              beatInMeasure: 0,
+              bpm: lesson.bpm,
+              tempoScale: prefsRef.current.tempoScale,
+            });
+          }
         }
       } else {
-        backing?.setEnabled(enabled);
-        if (!enabled) {
-          backing?.stopAll();
-        }
+        backing?.stopAll();
+        trackPlayer?.pause();
       }
       updatePreferences({ backingTrackEnabled: enabled });
     },
@@ -1603,6 +1866,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       const clamped = clamp(v, 0, 1);
       updatePreferences({ backingTrackVolume: clamped });
       backingSynthRef.current?.setVolume(clamped);
+      audioTrackPlayerRef.current?.setVolume(clamped);
     },
     [updatePreferences],
   );
@@ -1640,6 +1904,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       }
     }
     backingSynthRef.current?.stopAll();
+    audioTrackPlayerRef.current?.pause();
 
     calibrationBeatTimesRef.current = [];
     calibrationHitTimesRef.current = [];
@@ -1915,6 +2180,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
       }
       clearIntroTimer();
       backingSynthRef.current?.stopAll();
+      audioTrackPlayerRef.current?.stop();
       savedLoopRef.current = null;
       resetSessionClock(null);
       setLastAutoSpeedUpPct(null);
@@ -1966,6 +2232,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
 
       if (section.backingTrackDefault) {
         backingSynthRef.current?.setEnabled(true);
+        audioTrackPlayerRef.current?.setEnabled(true);
         if (!prefsRef.current.backingTrackEnabled) {
           updatePreferences({ backingTrackEnabled: true });
         }
@@ -1997,8 +2264,14 @@ export function useDrumTrainer(): UseDrumTrainerResult {
         } else {
           startYourTurn();
         }
-      } else if (engine) {
-        setSnapshot(engine.getSnapshot());
+      } else {
+        if (activeLessonRef.current.audioTrack) {
+          audioTrackPlayerRef.current?.load(activeLessonRef.current.audioTrack.url);
+          audioTrackPlayerRef.current?.unlock();
+        }
+        if (engine) {
+          setSnapshot(engine.getSnapshot());
+        }
       }
     },
     [
@@ -2079,6 +2352,7 @@ export function useDrumTrainer(): UseDrumTrainerResult {
     resetMidiDefaults,
     selectLesson,
     importMidiFile,
+    importAudioTrack,
     removeImportedLesson,
     startPractice,
     togglePause,
